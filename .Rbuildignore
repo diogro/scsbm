@@ -1,0 +1,9 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^AGENTS\.md$
+^DEVELOPMENT\.md$
+^ROADMAP\.md$
+^\.github$
+^LICENSE\.md$
+^tools$
+^\.pixi$

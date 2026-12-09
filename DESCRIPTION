@@ -1,0 +1,41 @@
+Package: scsbm
+Type: Package
+Title: Single-Cell Clustering with Stochastic Block Models
+Version: 0.0.0.9000
+Date: 2026-12-09
+Authors@R: person(
+    given = "Diogo",
+    family = "Melo",
+    role = c("aut", "cre"),
+    email = "diogro@gmail.com",
+    comment = c(ORCID = "0000-0002-7603-0092"))
+Description: Groups cells in single-cell and spatial expression data with
+    Bayesian stochastic block models (SBMs) from 'rgraphtool'. Fits nested
+    SBMs either to a nearest-neighbour graph of cells or directly to the
+    cell-by-gene count matrix read as a bipartite multigraph, reports the
+    consensus over runs with per-cell membership probabilities, and transfers
+    labels between datasets by description length. Cell groups can be passed
+    to 'gensbm' for pseudobulk aggregation.
+URL: https://github.com/diogro/scsbm
+BugReports: https://github.com/diogro/scsbm/issues
+License: MIT + file LICENSE
+Encoding: UTF-8
+Depends: R (>= 4.1.0)
+Imports:
+    graphics,
+    grDevices,
+    Matrix,
+    rgraphtool (>= 0.7.0),
+    stats,
+    utils
+Suggests:
+    testthat (>= 3.0.0),
+    SingleCellExperiment,
+    SummarizedExperiment,
+    SeuratObject,
+    ggplot2,
+    gensbm
+Remotes: diogro/rgraphtool
+Roxygen: list(markdown = TRUE)
+Config/testthat/edition: 3
+Config/roxygen2/version: 8.1.1
