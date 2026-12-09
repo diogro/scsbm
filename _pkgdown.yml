@@ -1,0 +1,30 @@
+url: https://diogro.github.io/scsbm/
+
+# Shared site layout (same in stanimal, indri, grnland, evomod2, gensbm,
+# rgraphtool, evolqg, scsbm): build with `Rscript pkgdown/build_site.R`; the
+# look is in pkgdown/extra.scss and only the accent colour below is per
+# package. The home page is the README.
+template:
+  bootstrap: 5
+  light-switch: true
+  math-rendering: mathjax
+  bslib:
+    primary: "#5b7a2e"
+
+home:
+  title: "scsbm: single-cell clustering with stochastic block models"
+  links:
+  - text: Guide for agents (AGENTS.md)
+    href: https://github.com/diogro/scsbm/blob/main/AGENTS.md
+  - text: Developer notes (DEVELOPMENT.md)
+    href: https://github.com/diogro/scsbm/blob/main/DEVELOPMENT.md
+
+navbar:
+  structure:
+    left: [intro, reference, news]
+    right: [search, github, lightswitch]
+
+reference:
+- title: Package
+  contents:
+  - scsbm-package

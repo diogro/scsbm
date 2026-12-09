@@ -14,6 +14,7 @@ cell-by-gene count matrix read as a bipartite multigraph.
 Useful links:
 \itemize{
   \item \url{https://github.com/diogro/scsbm}
+  \item \url{https://diogro.github.io/scsbm/}
   \item Report bugs at \url{https://github.com/diogro/scsbm/issues}
 }
 

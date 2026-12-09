@@ -15,7 +15,8 @@ package belongs in the README, the vignettes and the roxygen docs.
     constructors, SBM inference, partition modes.
   - Gene co-expression networks and pseudobulk analysis belong in `gensbm`.
   - The handoff to `gensbm` is a vector of cell labels. Neither package
-    depends on the other. `gensbm` stays in Suggests, for vignettes only.
+    depends on the other. Add `gensbm` to Suggests only when a vignette uses
+    it.
 - **Imports.** Only `graphics`, `grDevices`, `Matrix`, `rgraphtool`, `stats`
   and `utils`. Container and plotting packages (`SingleCellExperiment`,
   `SummarizedExperiment`, `SeuratObject`, `ggplot2`) stay in Suggests, used

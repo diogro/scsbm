@@ -1,0 +1,8 @@
+pandoc: '3.10'
+pkgdown: 2.2.0
+pkgdown_sha: ~
+articles: {}
+last_built: 2026-12-09T22:21Z
+urls:
+  reference: https://diogro.github.io/scsbm/reference
+  article: https://diogro.github.io/scsbm/articles

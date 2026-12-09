@@ -16,7 +16,7 @@ Description: Groups cells in single-cell and spatial expression data with
     consensus over runs with per-cell membership probabilities, and transfers
     labels between datasets by description length. Cell groups can be passed
     to 'gensbm' for pseudobulk aggregation.
-URL: https://github.com/diogro/scsbm
+URL: https://github.com/diogro/scsbm, https://diogro.github.io/scsbm/
 BugReports: https://github.com/diogro/scsbm/issues
 License: MIT + file LICENSE
 Encoding: UTF-8
@@ -33,8 +33,7 @@ Suggests:
     SingleCellExperiment,
     SummarizedExperiment,
     SeuratObject,
-    ggplot2,
-    gensbm
+    ggplot2
 Remotes: diogro/rgraphtool
 Roxygen: list(markdown = TRUE)
 Config/testthat/edition: 3

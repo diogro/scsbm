@@ -1,5 +1,9 @@
 # scsbm: Single-Cell Clustering with Stochastic Block Models
 
+<!-- badges: start -->
+[![R-CMD-check](https://github.com/diogro/scsbm/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/diogro/scsbm/actions/workflows/R-CMD-check.yaml)
+<!-- badges: end -->
+
 `scsbm` groups cells in single-cell and spatial expression data with Bayesian
 stochastic block models (SBMs) from
 [`rgraphtool`](https://github.com/diogro/rgraphtool). It is a companion to
