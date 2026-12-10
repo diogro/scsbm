@@ -9,6 +9,7 @@ STARTS <- 2L
 STARTS_TWO <- 4L
 TOP_GENES <- 5L
 MIN_CELLS <- 10L
+MIN_HALF <- 5L
 MAX_DEPTH <- 8L
 
 # ---------------------------------------------------------------------------
@@ -113,16 +114,45 @@ split_gain <- function(X) {
        cells = bipartite_membership(two)[[1L]])
 }
 
+# One test. A split is accepted only if
+#   - the two-block fit is shorter than the one-block fit (gain > 0): when the
+#     SBM itself prefers one block there is nothing to test. On Poisson noise
+#     the best "split" moves one cell and costs about 45 nats, in data and
+#     null alike; comparing two such negative gains accepted splits by a few
+#     nats;
+#   - the gain is significant against the null gains. Under NB noise these
+#     are positive and right-skewed, so they are fitted by a gamma
+#     distribution (by moments), or by a normal if any of them is not
+#     positive.
+# The null is simulated only when the gain is positive.
+# A half with fewer than MIN_HALF cells is not a cluster: divisive() sets
+# its cells aside as outliers (label 0) and goes on with the other half.
+# Refusing such splits instead let two odd cells hide a real split of the
+# other 598 (OneK1K NK cells).
 test_split <- function(X, dispersion, alpha) {
   obs <- split_gain(X)
+  out <- list(split = FALSE, cells = obs$cells, gain = obs$gain, p = 1, alpha = alpha,
+              threshold = 0, null_reps = 0L)
+  if (obs$gain <= 0 || length(unique(obs$cells)) < 2L) {
+    return(out)
+  }
   par <- nb_null_params(X, if (dispersion == "within") obs$cells else NULL)
   null_gain <- vapply(seq_len(NULL_REPS), function(k) split_gain(simulate_null(par))$gain,
                       numeric(1))
   m <- mean(null_gain)
   s <- stats::sd(null_gain)
-  p <- if (s > 0) stats::pnorm(obs$gain, m, s, lower.tail = FALSE) else as.numeric(obs$gain <= m)
-  list(split = p < alpha, cells = obs$cells, gain = obs$gain, p = p, alpha = alpha,
-       threshold = m + stats::qnorm(1 - alpha) * s)
+  if (all(null_gain > 0) && s > 0) {
+    shape <- m^2 / s^2
+    rate <- m / s^2
+    out$p <- stats::pgamma(obs$gain, shape, rate, lower.tail = FALSE)
+    out$threshold <- stats::qgamma(1 - alpha, shape, rate)
+  } else {
+    out$p <- if (s > 0) stats::pnorm(obs$gain, m, s, lower.tail = FALSE) else as.numeric(obs$gain <= m)
+    out$threshold <- max(0, m + stats::qnorm(1 - alpha) * s)
+  }
+  out$split <- out$p < alpha
+  out$null_reps <- NULL_REPS
+  out
 }
 
 divisive <- function(X, dispersion = c("pooled", "within")) {
@@ -139,8 +169,11 @@ divisive <- function(X, dispersion = c("pooled", "within")) {
       tests[[length(tests) + 1L]] <<- data.frame(depth = depth, n = length(idx),
                                                  gain = t$gain, threshold = t$threshold,
                                                  p = t$p, alpha = t$alpha, split = t$split)
-      if (t$split && length(unique(t$cells)) == 2L) {
-        for (h in sort(unique(t$cells))) visit(idx[t$cells == h], depth + 1L)
+      if (t$split) {
+        for (h in sort(unique(t$cells))) {
+          half <- idx[t$cells == h]
+          if (length(half) >= MIN_HALF) visit(half, depth + 1L)
+        }
         return(invisible())
       }
     }

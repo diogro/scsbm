@@ -103,12 +103,13 @@ run_job <- function(i) {
     median_umi = stats::median(rowSums(X)),
     nested_clusters = length(unique(nested)),
     nested_ari = if (mixed) ari(nested, type) else NA_real_,
-    null_clusters = length(unique(dv$labels)),
-    null_sizes = paste(sort(table(dv$labels), decreasing = TRUE), collapse = "/"),
+    null_clusters = length(setdiff(unique(dv$labels), 0L)),
+    null_sizes = paste(sort(table(dv$labels[dv$labels > 0L]), decreasing = TRUE), collapse = "/"),
+    outliers = sum(dv$labels == 0L),
     null_ari = if (mixed) ari(dv$labels, type) else NA_real_,
     root_gain_over_threshold = round(dv$tests$gain[1L] - dv$tests$threshold[1L]),
     tests = nrow(dv$tests),
-    split_genes = if (length(unique(dv$labels)) > 1L) split_genes(X, dv$labels, sym) else "",
+    split_genes = if (length(setdiff(unique(dv$labels), 0L)) > 1L) split_genes(X[dv$labels > 0L, ], dv$labels[dv$labels > 0L], sym) else "",
     nested_sec = round(t1 - t0), null_sec = round(t2 - t1)
   )
 }
@@ -130,7 +131,7 @@ if (!is.na(out_file)) utils::write.csv(res, out_file, row.names = FALSE)
 cat(sprintf("OneK1K, %d donors, %d genes per set, %d null replicates per test, alpha %.2f, %.0f s\n\n",
             length(files), N_GENES, NULL_REPS, ALPHA, proc.time()[["elapsed"]] - t_start))
 print(res[, c("donor", "set", "cells", "median_umi", "nested_clusters", "nested_ari",
-              "null_clusters", "null_sizes", "null_ari", "root_gain_over_threshold",
+              "null_clusters", "null_sizes", "outliers", "null_ari", "root_gain_over_threshold",
               "tests", "nested_sec", "null_sec")], row.names = FALSE)
 cat("\nGenes separating the two largest clusters of the null fit:\n")
 sp <- res[res$split_genes != "", c("donor", "set", "split_genes")]

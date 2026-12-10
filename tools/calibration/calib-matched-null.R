@@ -22,11 +22,13 @@
 #      type: correct under the null, conservative when there is structure.
 #      (divisive(dispersion = "within") estimates them within the halves of
 #      the observed split instead; a first run found it no better.)
-#   3. Split when the gain is significant against a normal distribution
-#      fitted to NULL_REPS null gains, at level ALPHA * (n - 1) / (N - 1) for
-#      a node of n of the N cells (the family-wise correction of sc-SHC).
-#      Recurse into both halves; nodes with fewer than MIN_CELLS cells are
-#      not tested.
+#   3. Split when the two-block fit is shorter than the one-block fit and
+#      the gain is significant
+#      against a gamma distribution fitted to NULL_REPS null gains, at level
+#      ALPHA * (n - 1) / (N - 1) for a node of n of the N cells (the
+#      family-wise correction of sc-SHC). Recurse into both halves; nodes
+#      with fewer than MIN_CELLS cells are not tested, and halves with fewer
+#      than MIN_HALF cells are set aside as outliers (label 0).
 # The leaves are the clusters. This is the structure of sc-SHC (Grabski,
 # Street & Irizarry 2023) with the SBM description length as the statistic.
 #
@@ -70,7 +72,7 @@ rownames(jobs) <- NULL
 
 score <- function(labels, type, rare, method, sec, n_tests = NA_integer_) {
   planted <- length(unique(type)) > 1L
-  data.frame(method = method, clusters = length(unique(labels)),
+  data.frame(method = method, clusters = length(setdiff(unique(labels), 0L)),
              ari = if (planted) ari(labels, type) else NA_real_,
              rare_f1 = if (planted) rare_f1(labels, type == rare) else NA_real_,
              n_tests = n_tests, sec = sec)
