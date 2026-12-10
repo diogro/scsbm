@@ -58,9 +58,14 @@ Written around the methods that pass calibration:
     noise datasets give one cluster) and exact on clear planted types
     (ARI 1.00 at lfc 2, NB size 30 and 10). To do: Poisson noise still
     splits by a few nats in 2 of 5 runs (null distribution, not just its
-    normal fit); weak types are lost; it costs about 20 nested fits; a check
-    on real one-type data (OneK1K, one donor and one annotated type); then
-    decide whether it becomes `cluster_cells()`.
+    normal fit); weak types are lost; it costs about 20 nested fits. On
+    OneK1K (`calib-onek1k.R`) it gives one cluster for naive CD4 T in every
+    donor (nested fit: 6-12), and its splits of other types mostly follow
+    known biology (light chain, adaptive NK). Open: continua such as
+    central memory CD4 T are cut into up to 9 pieces; naive vs memory CD4 T
+    is not resolved; a minimum size for the halves of a split; whether
+    programmes shared by many genes (cell quality) should be in the null.
+    Then decide whether it becomes `cluster_cells()`.
   - Untested: fit the bipartite model to presence/absence or to a
     variance-stabilised integer transform of the counts.
   - Untested: for the neighbour graph, a null from neighbour graphs of

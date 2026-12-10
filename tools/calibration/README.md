@@ -144,6 +144,62 @@ Earlier versions, and what they taught:
    (`divisive(dispersion = "within")`) instead of pooled over the node was no
    better in version 1.
 
+## `calib-onek1k.R`
+
+The matched-null test of `calib-matched-null.R` (code in `lib-divisive.R`) on
+real counts: OneK1K cells (CELLxGENE release, raw UMI counts) from the 3
+donors with the most cells, extracted with `extract-onek1k-donors.R`. Per
+donor: each large annotated type alone (up to 600 cells), the four lineages
+naive B, NK, naive CD4 T and EM CD8 T (150 each), and naive vs central
+memory CD4 T (300 each). Each set keeps its 1000 genes with the most counts.
+Annotated types contain real subtypes and states, so a one-type set is not
+pure noise. Run on 2026-12-09 (7 min on 8 cores):
+
+```bash
+Rscript tools/calibration/extract-onek1k-donors.R onek1k.h5ad onek1k 3
+Rscript tools/calibration/calib-onek1k.R onek1k calib-onek1k.csv 8
+```
+
+**One annotated type: clusters found, by donor** (nested fit without a null
+| matched null), with the genes separating the null fit's two largest
+clusters.
+
+| Type | Nested | Null | Genes of the first split |
+|---|---|---|---|
+| naive CD4 T | 6, 11, 12 | 1, 1, 1 | |
+| naive B | 9, 9, 7 | 1, 3, 5 | IGKC vs IGLC2/3/6/7 (donor 2: kappa vs lambda light chain); NKG7, CCL5 (donor 3: likely NK or T doublets) |
+| NK | 10, 12, 9 | 3, 1, 2 | PTGDS, CCL3, LAIR2 vs CD44 (maturity); KLRC2 (NKG2C, adaptive NK) |
+| CM CD4 T | 11, 13, 11 | 3, 9, 9 | LGALS1, ANXA2, ITGB1, S100A11 (memory and effector genes), ISG15 (interferon), CCL5 |
+
+**Mixtures: ARI with the annotations (clusters found).**
+
+| Set | Nested | Null |
+|---|---|---|
+| lineages, donor 1 | 0.76 (9) | 0.78 (6) |
+| lineages, donor 2 | 0.57 (9) | 0.65 (6) |
+| lineages, donor 3 | 0.56 (15) | 0.68 (6) |
+| naive vs CM CD4 T, donor 1 | 0.11 (11) | 0.12 (6) |
+| naive vs CM CD4 T, donor 2 | 0.10 (12) | 0.00 (1) |
+| naive vs CM CD4 T, donor 3 | 0.10 (12) | 0.10 (13) |
+
+- Naive CD4 T, the most homogeneous type here, gives one cluster in every
+  donor, where the nested fit gives 6-12.
+- Most splits of one type follow known biology: the kappa/lambda light chain
+  in naive B, adaptive (NKG2C+) and mature (PTGDS+) NK, memory and
+  interferon programmes within central memory CD4 T. CM CD4 T is split into
+  9 clusters in two donors, which looks like a continuum cut into pieces.
+- The four lineages give 6 clusters (ARI 0.65-0.78, better than the nested
+  fit); the first split separates the cytotoxic cells (GNLY, GZMB, NKG7).
+- Naive and central memory CD4 T are not separated (ARI 0.1 by both
+  methods), and in donor 3 the null splits them into 13 clusters along
+  generic genes (EIF5B, CDC42SE2, G3BP2, BCLAF1). The null treats genes as
+  independent given library size, so any programme shared by many genes,
+  technical (cell quality, nuclear fraction) or biological, is structure to
+  it.
+- A split can leave a cluster of 1 cell (lineages, donor 1): MIN_CELLS
+  applies to the node tested, not to its halves.
+- 30-230 s per set, against 1-5 s for the nested fit.
+
 ## Planned
 
 - `calib-mixology.R`: the 10x five-cell-line mixture (sc-mixology), with the
