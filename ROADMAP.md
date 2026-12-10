@@ -37,10 +37,13 @@ See `tools/calibration/README.md`:
 - Done: `cluster_cells()`, divisive clustering with the bipartite count
   model and a matched-noise or count-splitting test per division. Input a
   count matrix (dense or sparse), a SingleCellExperiment or a Seurat object
-  (the last two are not yet tested against real objects).
-- Next: make the calibration scripts call the package code instead of
-  `lib-divisive.R`; cutting the tree at a depth; per-cell stability over
-  repeated runs; gene blocks and marker genes of each division.
+  (the last two are not yet tested against real objects). The calibration
+  scripts call it directly.
+- Done: `division_markers()` and `gene_blocks()`, descriptive statistics of
+  the genes in each division.
+- Next: cutting the tree at a depth; per-cell stability over repeated runs;
+  markers of a cluster against all other cells; valid gene tests (on the
+  held-out half of a count split).
 - Label transfer by description-length affinity.
 - Plots (tree, embeddings coloured by cluster), with ggplot2 and base
   engines.

@@ -13,13 +13,14 @@
 #             (the schist paper's control);
 #   noise     NULL_KNN replicates of counts with the cells' library sizes,
 #             gene means and per-gene NB dispersions but no cell structure
-#             (nb_null_params() in lib-divisive.R), through the same
+#             (the noise of scsbm::cluster_cells()), through the same
 #             pipeline.
 # If the neighbour-graph SBM finds as many blocks in matched noise as in the
 # data, its blocks in the data are not evidence of cell structure.
 
 suppressMessages({
   library(rgraphtool)
+  library(scsbm)
   library(Matrix)
 })
 stopifnot(packageVersion("rgraphtool") >= "0.9.0")
@@ -34,7 +35,6 @@ cores <- if (length(args) >= 3L) as.integer(args[3L]) else 1L
 rgraphtool_set_num_threads(1L)
 
 .here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))))
-source(file.path(.here, "lib-divisive.R"))   # nb_null_params(), simulate_null()
 source(file.path(.here, "lib-knn.R"))
 
 N_GENES <- 1000L
@@ -86,7 +86,7 @@ run_job <- function(i) {
   X <- s$X
   if (j$input != "data") {
     set.seed(5000L + i)
-    X <- simulate_null(nb_null_params(X))
+    X <- scsbm:::.simulate_null(scsbm:::.null_params(scsbm:::.as_dgc(X)))
   }
   set.seed(100L + i)
   g <- knn_from_counts(X)

@@ -64,6 +64,12 @@
 #' - `tree`: one row per node with its parent, depth, number of cells, and
 #'   for tested nodes the gain (nats), threshold, p-value, level and whether
 #'   it was divided.
+#' - `markers`: one row per gene and accepted division, with the gene's
+#'   block in the division's fit and how it differs between the two parts
+#'   (`child_1`, `child_2`): counts per 10,000 (`rate_1`, `rate_2`),
+#'   fraction of cells with a count (`detected_1`, `detected_2`), `lfc`
+#'   (log2, part 1 over part 2) and `score` in nats. Read it with
+#'   [division_markers()] and [gene_blocks()].
 #' - `genes`: the genes used.
 #' - `settings`: the arguments.
 #'
@@ -124,6 +130,7 @@ cluster_cells <- function(x, genes = NULL, n_genes = 1000L,
   cluster <- integer(N)
   node_of <- integer(N)
   nodes <- list()
+  markers <- list()
   next_cluster <- 0L
   n_tested <- sum(!empty)
 
@@ -135,7 +142,8 @@ cluster_cells <- function(x, genes = NULL, n_genes = 1000L,
     nodes[[id]] <<- row
     if (length(idx) >= min_cells && depth < max_depth) {
       Xn <- X[idx, , drop = FALSE]
-      Xn <- Xn[, Matrix::colSums(Xn) > 0, drop = FALSE]
+      gcols <- which(Matrix::colSums(Xn) > 0)
+      Xn <- Xn[, gcols, drop = FALSE]
       a <- alpha * (length(idx) - 1) / (n_tested - 1)
       t <- if (test == "null") .test_null(Xn, a, opts) else .test_count_split(Xn, a, opts)
       row$tested <- TRUE
@@ -150,10 +158,12 @@ cluster_cells <- function(x, genes = NULL, n_genes = 1000L,
       }
       if (t$divided) {
         nodes[[id]] <<- row
+        mk <- .division_stats(Xn, t$cells, t$gene_blocks)
+        kids <- integer(0)
         for (h in sort(unique(t$cells))) {
           part <- idx[t$cells == h]
           if (length(part) >= min_size) {
-            visit(part, depth + 1L, id)
+            kids <- c(kids, visit(part, depth + 1L, id))
           } else {
             oid <- length(nodes) + 1L
             nodes[[oid]] <<- data.frame(node = oid, parent = id, depth = depth + 1L,
@@ -161,9 +171,12 @@ cluster_cells <- function(x, genes = NULL, n_genes = 1000L,
                                         threshold = NA_real_, p = NA_real_, alpha = NA_real_,
                                         divided = FALSE, cluster = 0L)
             node_of[part] <<- oid
+            kids <- c(kids, oid)
           }
         }
-        return(invisible())
+        markers[[length(markers) + 1L]] <<- cbind(
+          data.frame(node = id, child_1 = kids[1L], child_2 = kids[2L], gene = gcols), mk)
+        return(id)
       }
     }
     next_cluster <<- next_cluster + 1L
@@ -171,13 +184,22 @@ cluster_cells <- function(x, genes = NULL, n_genes = 1000L,
     nodes[[id]] <<- row
     cluster[idx] <<- next_cluster
     node_of[idx] <<- id
+    id
   }
   visit(which(!empty), 0L, NA_integer_)
 
   names(cluster) <- names(node_of) <- cell_names
+  gene_names <- if (is.null(rownames(counts))) sel else rownames(counts)[sel]
+  markers <- if (length(markers)) do.call(rbind, markers) else {
+    cbind(data.frame(node = integer(0), child_1 = integer(0), child_2 = integer(0),
+                     gene = integer(0)),
+          .division_stats(X[integer(0), integer(0), drop = FALSE], integer(0), integer(0)))
+  }
+  markers$gene <- gene_names[markers$gene]
+  rownames(markers) <- NULL
   structure(list(
-    cluster = cluster, node = node_of, tree = do.call(rbind, nodes),
-    genes = if (is.null(rownames(counts))) sel else rownames(counts)[sel],
+    cluster = cluster, node = node_of, tree = do.call(rbind, nodes), markers = markers,
+    genes = gene_names,
     settings = list(test = test, alpha = alpha, null_reps = null_reps, n_perm = n_perm,
                     min_cells = min_cells, min_size = min_size, max_depth = max_depth,
                     starts = starts, n_genes = length(sel))
@@ -413,7 +435,34 @@ print.scsbm_clusters <- function(x, ...) {
   merged[is_cell] <- 1L
   dl_one <- min(one$fit$description_length, .state_dl(two$graph, merged))
   list(gain = dl_one - two$fit$description_length, cells = two$blocks[is_cell],
-       blocks = two$blocks, is_cell = is_cell)
+       genes = as.integer(factor(two$blocks[!is_cell])), blocks = two$blocks,
+       is_cell = is_cell)
+}
+
+# What the genes do in a division of the cells of X into two parts: for each
+# gene its block in the two-block fit, its share of the counts in each part
+# (per 10,000), the fraction of cells of each part where it is seen, the
+# log2 ratio of the shares (part 1 over part 2, half a count added), and the
+# nats saved by giving it its own share in each part (a Poisson likelihood
+# ratio). These describe the division; they are not tests, because the
+# division was chosen on the same counts.
+.division_stats <- function(X, part, gene_blocks) {
+  first <- part == suppressWarnings(min(part))
+  seen <- X
+  seen@x[] <- 1
+  k1 <- Matrix::colSums(X[first, , drop = FALSE])
+  k2 <- Matrix::colSums(X[!first, , drop = FALSE])
+  L1 <- sum(k1)
+  L2 <- sum(k2)
+  xlogy <- function(k, e) ifelse(k > 0, k * log(k / e), 0)
+  data.frame(
+    block = as.integer(gene_blocks),
+    rate_1 = 1e4 * k1 / L1, rate_2 = 1e4 * k2 / L2,
+    detected_1 = Matrix::colSums(seen[first, , drop = FALSE]) / sum(first),
+    detected_2 = Matrix::colSums(seen[!first, , drop = FALSE]) / sum(!first),
+    lfc = log2(((k1 + 0.5) / L1) / ((k2 + 0.5) / L2)),
+    score = as.numeric(xlogy(k1, (k1 + k2) * L1 / (L1 + L2)) +
+                         xlogy(k2, (k1 + k2) * L2 / (L1 + L2))))
 }
 
 # Matched-noise test of a node. A division is accepted only if the two-block
@@ -424,7 +473,8 @@ print.scsbm_clusters <- function(x, ...) {
 # under NB noise: gamma fit by moments, or normal if any is not positive.
 .test_null <- function(X, alpha, opts) {
   obs <- .split_gain(X, opts$starts)
-  out <- list(divided = FALSE, cells = obs$cells, gain = obs$gain, p = 1, threshold = 0)
+  out <- list(divided = FALSE, cells = obs$cells, gene_blocks = obs$genes, gain = obs$gain,
+              p = 1, threshold = 0)
   if (obs$gain <= 0 || length(unique(obs$cells)) < 2L) return(out)
   par <- .null_params(X)
   null_gain <- unlist(rgraphtool::parallel_starts(opts$null_reps, function(i) {
@@ -499,5 +549,8 @@ print.scsbm_clusters <- function(x, ...) {
   lab <- rep(as.integer(names(which.max(table(train$cells)))), nrow(X))
   lab[cells] <- train$cells
   out$cells <- lab
+  # genes empty in a half were not in the fit and have no block
+  out$gene_blocks <- rep(NA_integer_, ncol(X))
+  out$gene_blocks[genes] <- train$genes
   out
 }

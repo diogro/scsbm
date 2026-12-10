@@ -2,3 +2,5 @@
 
 S3method(print,scsbm_clusters)
 export(cluster_cells)
+export(division_markers)
+export(gene_blocks)

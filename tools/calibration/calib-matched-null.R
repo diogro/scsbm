@@ -2,8 +2,8 @@
 # which every split must beat negative binomial noise matched to the cells
 # being split.
 #
-# Usage: Rscript tools/calibration/calib-matched-null.R [reps] [out.csv] [cores]
-# Needs rgraphtool >= 0.9.0 and Matrix. Same simulated data as
+# Usage: Rscript tools/calibration/calib-matched-null.R [reps] [out.csv] [cores] [methods]
+# Needs scsbm, rgraphtool >= 0.9.0 and Matrix. Same simulated data as
 # calib-noise.R (lib-sim.R): 1000 cells x 500 genes, pure noise at NB size
 # Inf, 100, 30, 10, 3, and six planted types at NB size 30 and 10.
 #
@@ -20,17 +20,21 @@
 #      each null replicate, so the null replays the selection of the split.
 #      Dispersions are moment estimates pooled over the node's cells as one
 #      type: correct under the null, conservative when there is structure.
-#      (divisive(dispersion = "within") estimates them within the halves of
-#      the observed split instead; a first run found it no better.)
+#      (Estimating them within the halves of the observed split instead was
+#      no better in a first run.)
 #   3. Split when the two-block fit is shorter than the one-block fit and
 #      the gain is significant
 #      against a gamma distribution fitted to NULL_REPS null gains, at level
 #      ALPHA * (n - 1) / (N - 1) for a node of n of the N cells (the
 #      family-wise correction of sc-SHC). Recurse into both halves; nodes
-#      with fewer than MIN_CELLS cells are not tested, and halves with fewer
-#      than MIN_HALF cells are set aside as outliers (label 0).
+#      with fewer than min_cells cells are not tested, and halves with fewer
+#      than min_size cells are set aside as outliers (label 0).
 # The leaves are the clusters. This is the structure of sc-SHC (Grabski,
 # Street & Irizarry 2023) with the SBM description length as the statistic.
+#
+# The procedure is scsbm::cluster_cells(), called on every gene with its
+# default settings (cluster_all_genes() in lib-sim.R), so the installed
+# scsbm is what is calibrated.
 #
 # Reported per dataset: clusters found, ARI with the planted types, F1 of the
 # best cluster for the rare (2%) type, number of tests, and for comparison
@@ -38,6 +42,7 @@
 
 suppressMessages({
   library(rgraphtool)
+  library(scsbm)
   library(Matrix)
 })
 stopifnot(packageVersion("rgraphtool") >= "0.9.0")
@@ -53,8 +58,6 @@ rgraphtool_set_num_threads(1L)
 
 .here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))))
 source(file.path(.here, "lib-sim.R"))
-
-source(file.path(.here, "lib-divisive.R"))
 
 # ---------------------------------------------------------------------------
 # Design
@@ -99,10 +102,11 @@ run_job <- function(i) {
                         root_gain = NA_real_, root_threshold = NA_real_)
   }
   for (m in intersect(c("null", "split"), methods)) {
-    r <- timed(divisive(sim$X, "pooled", m))
-    dv <- r$v
-    out[[m]] <- cbind(j, score(dv$labels, sim$type, rare, paste0("bip_gpa_", m), r$sec, nrow(dv$tests)),
-                      root_gain = dv$tests$gain[1L], root_threshold = dv$tests$threshold[1L])
+    r <- timed(cluster_all_genes(sim$X, m))
+    fit <- r$v
+    out[[m]] <- cbind(j, score(unname(fit$cluster), sim$type, rare, paste0("bip_gpa_", m), r$sec,
+                               sum(fit$tree$tested)),
+                      root_gain = fit$tree$gain[1L], root_threshold = fit$tree$threshold[1L])
   }
   do.call(rbind, out)
 }

@@ -66,6 +66,12 @@ outliers. Cluster numbers are arbitrary.
 \item \code{tree}: one row per node with its parent, depth, number of cells, and
 for tested nodes the gain (nats), threshold, p-value, level and whether
 it was divided.
+\item \code{markers}: one row per gene and accepted division, with the gene's
+block in the division's fit and how it differs between the two parts
+(\code{child_1}, \code{child_2}): counts per 10,000 (\code{rate_1}, \code{rate_2}),
+fraction of cells with a count (\code{detected_1}, \code{detected_2}), \code{lfc}
+(log2, part 1 over part 2) and \code{score} in nats. Read it with
+\code{\link[=division_markers]{division_markers()}} and \code{\link[=gene_blocks]{gene_blocks()}}.
 \item \code{genes}: the genes used.
 \item \code{settings}: the arguments.
 }

@@ -28,6 +28,10 @@ reference:
 - title: Clustering
   contents:
   - cluster_cells
+- title: Genes
+  contents:
+  - division_markers
+  - gene_blocks
 - title: Package
   contents:
   - scsbm-package

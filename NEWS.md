@@ -5,6 +5,11 @@
   the cells (`test = "null"`) or hold on an independent half of the counts
   (`test = "split"`, count splitting). Reads matrices, sparse matrices,
   SingleCellExperiment and Seurat objects. Needs rgraphtool >= 0.9.0.
-* Calibration scripts and results in `tools/calibration/`.
+* `division_markers()` and `gene_blocks()`: the genes and gene blocks that
+  differ between the two parts of each division, from the per-gene
+  statistics that `cluster_cells()` now returns in `fit$markers`.
+  Descriptive, with no p-values.
+* Calibration scripts and results in `tools/calibration/`. The scripts call
+  `cluster_cells()` itself.
 * Package scaffold: rules (`AGENTS.md`), developer notes, roadmap and the
   calibration plan.

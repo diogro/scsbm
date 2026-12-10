@@ -1,9 +1,9 @@
-# The matched-noise divisive test (lib-divisive.R) on real counts: cells of
+# The matched-noise test of scsbm::cluster_cells() on real counts: cells of
 # one annotated type from one donor, and mixtures of annotated types from one
 # donor, from OneK1K (Yazar et al. 2022, CELLxGENE release).
 #
 # Usage: Rscript tools/calibration/calib-onek1k.R <donor dir> [out.csv] [cores]
-# <donor dir> holds donor*.rds from extract-onek1k-donors.R. Needs
+# <donor dir> holds donor*.rds from extract-onek1k-donors.R. Needs scsbm,
 # rgraphtool >= 0.9.0 and Matrix.
 #
 # Sets, per donor:
@@ -20,6 +20,7 @@
 
 suppressMessages({
   library(rgraphtool)
+  library(scsbm)
   library(Matrix)
 })
 stopifnot(packageVersion("rgraphtool") >= "0.9.0")
@@ -33,8 +34,7 @@ cores <- if (length(args) >= 3L) as.integer(args[3L]) else 1L
 rgraphtool_set_num_threads(1L)
 
 .here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))))
-source(file.path(.here, "lib-sim.R"))       # ari()
-source(file.path(.here, "lib-divisive.R"))
+source(file.path(.here, "lib-sim.R"))       # ari(), fit_nested_gpa(), cluster_all_genes()
 
 N_GENES <- 1000L
 MIN_SET <- 150L
@@ -60,18 +60,14 @@ jobs <- merge(data.frame(file = files), data.frame(set = names(SETS)))
 jobs <- jobs[order(jobs$file, match(jobs$set, names(SETS))), ]
 rownames(jobs) <- NULL
 
-# Genes most different between the two largest clusters (log2 ratio of
-# normalised means, among genes with mean >= 0.1), as "SYMBOL+" / "SYMBOL-".
-split_genes <- function(X, labels, symbol, n = 5L) {
-  big <- as.integer(names(sort(table(labels), decreasing = TRUE))[1:2])
-  N <- X / rowSums(X) * median(rowSums(X))
-  m1 <- colMeans(N[labels == big[1], , drop = FALSE])
-  m2 <- colMeans(N[labels == big[2], , drop = FALSE])
-  ok <- pmax(m1, m2) >= 0.1
-  lfc <- log2((m1 + 0.05) / (m2 + 0.05))
-  lfc[!ok] <- 0
-  o <- order(abs(lfc), decreasing = TRUE)[seq_len(n)]
-  paste0(symbol[o], ifelse(lfc[o] > 0, "+", "-"), collapse = " ")
+# The genes that mark the first division (scsbm::division_markers()), as
+# "n cells: genes | n cells: genes", larger part first.
+split_genes <- function(fit, n = 4L) {
+  m <- scsbm::division_markers(fit, n = n, node = 1L)
+  parts <- split(m, m$child)
+  parts <- parts[order(-vapply(parts, function(d) d$n_cells[1L], numeric(1)))]
+  paste(vapply(parts, function(d) sprintf("%d cells: %s", d$n_cells[1L],
+                                          paste(d$gene, collapse = " ")), ""), collapse = " | ")
 }
 
 run_job <- function(i) {
@@ -90,12 +86,13 @@ run_job <- function(i) {
   X <- X[, genes]
   X <- X[rowSums(X) > 0, , drop = FALSE]
   type <- match(d$cell_type[pick][rowSums(d$counts[pick, genes]) > 0], types)
-  sym <- d$symbol[genes]
+  colnames(X) <- make.unique(as.character(d$symbol[genes]))
 
   t0 <- proc.time()[["elapsed"]]
   nested <- fit_nested_gpa(X)
   t1 <- proc.time()[["elapsed"]]
-  dv <- divisive(X, "pooled")
+  fit <- cluster_all_genes(X)
+  dv <- list(labels = unname(fit$cluster), tests = fit$tree[fit$tree$tested, ])
   t2 <- proc.time()[["elapsed"]]
   mixed <- length(types) > 1L
   data.frame(
@@ -109,7 +106,7 @@ run_job <- function(i) {
     null_ari = if (mixed) ari(dv$labels, type) else NA_real_,
     root_gain_over_threshold = round(dv$tests$gain[1L] - dv$tests$threshold[1L]),
     tests = nrow(dv$tests),
-    split_genes = if (length(setdiff(unique(dv$labels), 0L)) > 1L) split_genes(X[dv$labels > 0L, ], dv$labels[dv$labels > 0L], sym) else "",
+    split_genes = if (any(fit$tree$divided)) split_genes(fit) else "",
     nested_sec = round(t1 - t0), null_sec = round(t2 - t1)
   )
 }
@@ -133,6 +130,6 @@ cat(sprintf("OneK1K, %d donors, %d genes per set, %d null replicates per test, a
 print(res[, c("donor", "set", "cells", "median_umi", "nested_clusters", "nested_ari",
               "null_clusters", "null_sizes", "outliers", "null_ari", "root_gain_over_threshold",
               "tests", "nested_sec", "null_sec")], row.names = FALSE)
-cat("\nGenes separating the two largest clusters of the null fit:\n")
+cat("\nGenes marking the two parts of the first division:\n")
 sp <- res[res$split_genes != "", c("donor", "set", "split_genes")]
 print(sp, row.names = FALSE, right = FALSE)

@@ -152,8 +152,8 @@ Earlier versions, and what they taught:
    nats over threshold, and stopped the tree). Such halves are now set
    aside as outliers and the tree goes on.
 5. Estimating dispersions within the two halves of the observed split
-   (`divisive(dispersion = "within")`) instead of pooled over the node was no
-   better in version 1.
+   instead of pooled over the node was no better in version 1. The option
+   was dropped.
 
 ### Count splitting
 
@@ -180,9 +180,28 @@ size 30. Not run on OneK1K with the scripts; `cluster_cells(test = "split")`
 gave 4 clusters (ARI 0.76) on one four-lineage set where the matched null
 gave 6 (0.74).
 
+### Rerun with the package function
+
+Until 2026-12-10 these scripts ran their own copy of the method
+(`lib-divisive.R`, now removed). They now call `scsbm::cluster_cells()` on
+every gene with its default settings (`cluster_all_genes()` in `lib-sim.R`),
+so the numbers describe the function users call. Same design, 5 replicates,
+new random streams:
+
+| | matched null | count splitting |
+|---|---|---|
+| noise, runs with one cluster | 25/25 | 25/25 |
+| NB size 30, lfc 0.5 / 1 / 2 (ARI) | 0.32 / 0.99 / 1.00 | 0.00 / 0.78 / 0.99 |
+| NB size 10, lfc 0.5 / 1 / 2 (ARI) | 0.03 / 0.71 / 1.00 | 0.00 / 0.35 / 0.97 |
+| seconds per dataset | 6-416 | 11-50 |
+
+The same as the script version within the spread between replicates. The
+times are not comparable with the table above: the two runs overlapped on
+one machine (16 processes on 10 cores).
+
 ## `calib-onek1k.R`
 
-The matched-null test of `calib-matched-null.R` (code in `lib-divisive.R`) on
+The matched-null test of `calib-matched-null.R` on
 real counts: OneK1K cells (CELLxGENE release, raw UMI counts) from the 3
 donors with the most cells, extracted with `extract-onek1k-donors.R`. Per
 donor: each large annotated type alone (up to 600 cells), the four lineages
@@ -234,6 +253,35 @@ clusters.
   technical (cell quality, nuclear fraction) or biological, is structure to
   it.
 - 25-210 s per set, against 2-5 s for the nested fit.
+
+**Rerun with `cluster_cells()` (2026-12-10, 11 min on 8 cores).** Clusters
+by donor, with the script version in brackets:
+
+| Set | `cluster_cells()` |
+|---|---|
+| naive CD4 T | 1, 1, 1 (1, 1, 1) |
+| naive B | 1, 3, 4 (1, 3, 5) |
+| NK | 2 and 2 outlier cells, 3, 2 (2 and 2 outliers, 1, 2) |
+| CM CD4 T | 4, 5, 10 (3, 9, 8) |
+| lineages, ARI | 0.82, 0.66, 0.65 with 5-7 clusters (0.78, 0.65, 0.68 with 5-6) |
+| naive vs CM CD4 T, ARI | 0.05, 0.18, 0.25 (0.12, 0.00, 0.19) |
+
+- Naive CD4 T is one cluster in every donor again, and the lineages are
+  recovered as before. The number of clusters inside the heterogeneous types
+  (CM CD4 T, NK in donor 2) changes between runs: those divisions are near
+  the threshold (NK donor 2: 71 nats over it) and depend on the random
+  noise replicates and starts. Per-cell stability over repeated runs is the
+  missing piece.
+- The script now names the genes of the first division with
+  `division_markers()`, which ranks by nats and so favours abundant genes
+  (the table above ranked by log ratio). Lineages: CD74, HLA-DRA, IGKC, IGHM
+  against NKG7, GNLY, CCL5 (B cells against cytotoxic cells, with the naive
+  CD4 T on the B side). Naive B, donor 2: IGKC against IGLC2/3/6. NK donor
+  1: the 2 outlier cells carry haemoglobin (HBB, HBA1, HBA2). In CM CD4 T
+  and most other one-type sets the first division sets ribosomal genes
+  (RPS, RPL, EEF1A1) against MALAT1 and mitochondrial genes, the usual
+  signature of cell quality or nuclear fraction, not of a subtype.
+- 43-418 s per set.
 
 ## `calib-onek1k-knn.R`
 

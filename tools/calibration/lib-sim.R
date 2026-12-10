@@ -62,3 +62,21 @@ rare_f1 <- function(b, is_rare) {
   }
   best
 }
+
+# The nested bipartite SBM of the counts without a null: the comparison for
+# cluster_cells(). Cell blocks at the finest level. Needs rgraphtool.
+fit_nested_gpa <- function(X) {
+  st <- rgraphtool::minimize_nested_bipartite_blockmodel_dl(
+    X, weight_mode = "count", edge_prior = "unipartite", nruns = 3L,
+    dim_labels = c("cell", "gene"))
+  rgraphtool::bipartite_membership(st, level = 1L)[[1L]]
+}
+
+# cluster_cells() on a cells x genes matrix with every gene, at its default settings.
+# Returns the fit; labels are fit$cluster (0 = outlier).
+NULL_REPS <- 10L
+ALPHA <- 0.05
+cluster_all_genes <- function(X, test = "null") {
+  scsbm::cluster_cells(Matrix::t(X), genes = seq_len(ncol(X)), test = test, alpha = ALPHA,
+                       null_reps = NULL_REPS, cores = 1L)
+}
