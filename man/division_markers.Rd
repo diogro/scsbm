@@ -2,47 +2,82 @@
 % Please edit documentation in R/markers.R
 \name{division_markers}
 \alias{division_markers}
-\title{Genes that mark each division}
+\alias{cluster_markers}
+\title{Genes that mark each division or cluster}
 \usage{
-division_markers(fit, n = 10L, node = NULL)
+division_markers(
+  fit,
+  n = 10L,
+  node = NULL,
+  by = c("auc", "lfc", "score"),
+  min_score = 5
+)
+
+cluster_markers(
+  fit,
+  n = 10L,
+  cluster = NULL,
+  by = c("auc", "lfc", "score"),
+  min_score = 5
+)
 }
 \arguments{
 \item{fit}{An \code{scsbm_clusters} object from \code{\link[=cluster_cells]{cluster_cells()}}.}
 
-\item{n}{Genes listed per part.}
+\item{n}{Genes listed per part or cluster.}
 
 \item{node}{Nodes of \code{fit$tree} to report; \code{NULL} for every division.}
+
+\item{by}{Rank genes by \code{"auc"}, \code{"lfc"} or \code{"score"}.}
+
+\item{min_score}{Lowest score of a listed gene when \code{by = "lfc"}.}
+
+\item{cluster}{Clusters to report; \code{NULL} for all.}
 }
 \value{
-A data frame with one row per gene and part:
+A data frame with one row per listed gene. \code{division_markers()}
+starts with \code{node} (the divided node), \code{child} (the part where the gene
+is higher), that part's \code{cluster} (\code{NA} if it was divided again, \code{0} for
+outliers), \code{n_cells}, \code{gene} and its \code{block} in the division's fit (see
+\code{\link[=gene_blocks]{gene_blocks()}}); \code{cluster_markers()} starts with \code{cluster}, \code{n_cells}
+and \code{gene}. Both then give
 \itemize{
-\item \code{node}: the divided node, and \code{child}: the part where the gene is
-higher, with its \code{cluster} (\code{NA} if the part was divided again, \code{0} for
-outliers) and \code{n_cells}.
-\item \code{gene} and its \code{block}: the gene block it had in the division's fit
-(see \code{\link[=gene_blocks]{gene_blocks()}}).
-\item \code{lfc}: log2 ratio of the gene's share of the counts, this part over the
-other.
-\item \code{rate_in}, \code{rate_out}: counts per 10,000 in this part and the other.
-\item \code{detected_in}, \code{detected_out}: fraction of cells with a count.
-\item \code{score}: nats, as above.
+\item \code{auc} and \code{lfc}, this part or cluster over the other cells;
+\item \code{rate_in}, \code{rate_out}: counts per 10,000 inside and outside;
+\item \code{detected_in}, \code{detected_out}: fraction of cells with a count;
+\item \code{dispersion} and \code{score}, as above.
 }
 }
 \description{
-For every accepted division of \code{\link[=cluster_cells]{cluster_cells()}}, the genes that differ
-most between its two parts, listed under the part where they are higher.
+\code{division_markers()} lists, for every accepted division of
+\code{\link[=cluster_cells]{cluster_cells()}}, the genes that differ most between its two parts, under
+the part where they are higher. \code{cluster_markers()} lists the genes that
+are higher in each cluster than in all other cells, the comparison that
+Seurat's \code{FindAllMarkers()} and scran's \code{scoreMarkers()} make.
 }
 \details{
-The genes are ranked by \code{score}: the nats saved by giving the gene its own
-share of the counts in each part instead of one share for both (a Poisson
-likelihood ratio), so a gene scores high when it is both abundant and
-different. The scores of all genes add up to roughly what the division
-explains, and can be set against the \code{gain} in \code{fit$tree}.
+Three statistics can rank the genes (\code{by}):
+\itemize{
+\item \code{"auc"} (default): the chance that a cell of this part or cluster has a
+larger share of its counts in the gene than a cell of the other, with
+ties counting half. It is the Wilcoxon rank-sum statistic on a 0 to 1
+scale: 0.5 is no difference and 1 is complete separation. It does not
+depend on how abundant the gene is. A gene seen in few cells stays near
+0.5 however specific it is, because most cells tie at zero.
+\item \code{"lfc"}: the log2 ratio of the gene's share of the counts, among genes
+with a \code{score} of at least \code{min_score}. It favours genes nearly absent
+from one side, including the sparse ones that the AUC ranks low.
+\item \code{"score"}: the nats saved by giving the gene its own share of the
+counts on each side (a Poisson likelihood ratio), divided by the gene's
+\code{dispersion}, its variance over its Poisson variance within the sides.
+It grows with the number of counts behind a difference.
+}
 
-These numbers describe a division; they do not test genes. The division
-was chosen on the same counts, so a test of its two parts on those counts
-would call genes different in pure noise. \code{fit$markers} holds the same
-statistics for every gene of every division.
+These numbers describe a division or a cluster; they do not test genes,
+and there are no p-values. The clusters were chosen on the same counts, so
+a test of their genes on those counts would call genes different in pure
+noise. \code{fit$markers} and \code{fit$cluster_markers} hold the statistics of
+every gene.
 }
 \examples{
 set.seed(1)
@@ -52,6 +87,7 @@ mu[1:10, type == 2] <- 3 * mu[1:10, type == 2]
 x <- matrix(rnbinom(length(mu), mu = mu, size = 10), 40, 120,
             dimnames = list(paste0("g", 1:40), paste0("c", 1:120)))
 fit <- cluster_cells(x, null_reps = 5, starts = 2)
-division_markers(fit, n = 5)
+cluster_markers(fit, n = 5)
+division_markers(fit, n = 5, by = "lfc")
 gene_blocks(fit)
 }

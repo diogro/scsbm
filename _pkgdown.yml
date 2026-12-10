@@ -31,6 +31,7 @@ reference:
 - title: Genes
   contents:
   - division_markers
+  - cluster_markers
   - gene_blocks
 - title: Package
   contents:

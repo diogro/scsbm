@@ -273,7 +273,7 @@ by donor, with the script version in brackets:
   noise replicates and starts. Per-cell stability over repeated runs is the
   missing piece.
 - The script now names the genes of the first division with
-  `division_markers()`, which ranks by nats and so favours abundant genes
+  `division_markers()`, which then ranked by a Poisson score that favours abundant genes
   (the table above ranked by log ratio). Lineages: CD74, HLA-DRA, IGKC, IGHM
   against NKG7, GNLY, CCL5 (B cells against cytotoxic cells, with the naive
   CD4 T on the B side). Naive B, donor 2: IGKC against IGLC2/3/6. NK donor
@@ -282,6 +282,109 @@ by donor, with the script version in brackets:
   (RPS, RPL, EEF1A1) against MALAT1 and mitochondrial genes, the usual
   signature of cell quality or nuclear fraction, not of a subtype.
 - 43-418 s per set.
+
+## `calib-onek1k-quality.R`
+
+Are the divisions inside one annotated type strata of cell quality? The
+first division of most one-type sets lists ribosomal genes against MALAT1
+and mitochondrial genes. Each type of each donor is fitted with its 1000
+genes with the most counts, and again without quality genes (mitochondrial,
+ribosomal protein, MALAT1, NEAT1). Run on 2026-12-10 (49 min on 8 cores):
+
+```bash
+Rscript tools/calibration/calib-onek1k-quality.R onek1k calib-quality.csv 8
+```
+
+**The two parts of the first division** (larger / smaller part; AUC is the
+chance that a cell of the larger part exceeds one of the smaller). Quality
+genes hold 49-69% of the counts, which is the share of the score a division
+unrelated to them would give them.
+
+| Set | Parts | Quality genes: counts, score | UMI (AUC) | Mitochondrial (AUC) | Ribosomal (AUC) | MALAT1 (AUC) |
+|---|---|---|---|---|---|---|
+| CM CD4 T, donor 1 | 565/35 | 0.68, 0.27 | 3370/3604 (0.40) | 0.022/0.026 (0.43) | 0.52/0.35 (0.99) | 0.052/0.042 (0.67) |
+| CM CD4 T, donor 2 | 462/138 | 0.69, 0.78 | 4354/2688 (0.69) | 0.025/0.038 (0.25) | 0.52/0.43 (0.96) | 0.060/0.113 (0.11) |
+| CM CD4 T, donor 3 | 335/265 | 0.69, 0.83 | 5080/3774 (0.62) | 0.022/0.023 (0.48) | 0.53/0.49 (0.77) | 0.051/0.085 (0.00) |
+| NK, donor 2 | 146/133 | 0.53, 0.49 | 2824/3180 (0.40) | 0.033/0.035 (0.51) | 0.26/0.33 (0.01) | 0.096/0.084 (0.62) |
+| NK, donor 3 | 96/85 | 0.53, 0.53 | 2954/3353 (0.39) | 0.036/0.033 (0.55) | 0.27/0.34 (0.02) | 0.098/0.073 (0.78) |
+| naive B, donor 1 | 375/216 | 0.68, 0.02 | 2181/2214 (0.49) | 0.032/0.033 (0.47) | 0.51/0.51 (0.51) | 0.056/0.054 (0.51) |
+| naive B, donor 2 | 258/159 | 0.69, 0.02 | 3433/3357 (0.52) | 0.036/0.037 (0.47) | 0.51/0.50 (0.56) | 0.054/0.058 (0.45) |
+
+**Clusters with all genes | without quality genes (ARI between the two).**
+
+| Type | Donor 1 | Donor 2 | Donor 3 |
+|---|---|---|---|
+| CM CD4 T | 3 \| 3 (0.80) | 8 \| 6 (0.09) | 9 \| 6 (0.07) |
+| naive CD4 T | 1 \| 2 | 1 \| 2 | 1 \| 2 |
+| NK | 2 \| 1 | 2 \| 1 | 2 \| 2 (0.19) |
+| naive B | 3 \| 2 (0.71) | 3 \| 2 (0.43) | 1 \| 3 |
+
+- Not quality in the usual sense: the mitochondrial fraction does not differ
+  between the parts (AUC 0.43-0.55 in all but one set), and total UMI
+  differs weakly (0.39-0.69).
+- The parts differ in the ribosomal fraction (AUC 0.96-0.99 or 0.01-0.02 in
+  five sets) and, in CM CD4 T of donors 2 and 3, in MALAT1: the MALAT1-high
+  part has 26-38% fewer UMI. That is the pattern of cells with little
+  cytoplasm, or of a translation programme (resting against active cells);
+  these data cannot tell which.
+- Naive B divisions are not on this axis at all (2% of the score): the
+  light chain. Ribosomal genes appear among their markers only because they
+  are abundant. A division's share of score in a gene set means something
+  only against the set's share of the counts.
+- Removing the genes does not remove the axis, and uncovers others. CM CD4 T
+  keeps 6 clusters. Naive CD4 T, one cluster with all genes, gives two in
+  every donor without them: in donors 1 and 2 along translation genes the
+  filter did not name (EEF1A1, TPT1, EEF1G, EEF1B2, NACA, at log2 ratios of
+  0.3-0.4), in donor 3 along immediate-early genes (JUN, FOS, JUNB, DUSP1),
+  the response to handling that the neighbour-graph SBM also follows.
+  Dropping genes is therefore not a way to control this.
+
+**Marker score.** The runs above ranked markers by a Poisson likelihood
+ratio, which grows with abundance whatever the gene's noise. The score is
+now that ratio divided by the gene's dispersion within the parts, and
+`division_markers(by = "lfc")` ranks by log ratio among genes with a score
+of at least 5. First divisions of five sets (donors 2 and 3, 600 cells at
+most, 2026-12-10):
+
+| Set | Quality genes: counts, Poisson score, score | Top by log ratio |
+|---|---|---|
+| CM CD4 T, donor 2 | 0.69, 0.82, 0.56 | CFLAR, AKAP9, XIST, LUC7L3 against BCAP31, HNRNPM, EEF2 |
+| CM CD4 T, donor 3 | 0.68, 0.68, 0.50 | MYO1F, CCL5, LGALS1, NKG7 against EIF3E, EEF1G, EEF1B2 |
+| NK, donor 2 | 0.53, 0.40, 0.43 | KLRC2 against FCER1G, PDIA6, WDR1 |
+| NK, donor 3 | 0.52, 0.53, 0.48 | KLRC2, TRAC, GAS5 against IGFBP7, SPON2, PRF1 |
+| naive B, donor 3 | 0.68, 0.63, 0.41 | NEAT1, GNLY, NEMF against UQCRB, RPS5, RPLP0 |
+
+- The dispersion brings the quality genes' share of the score below their
+  share of the counts in four of the five sets, but they still head the
+  ranking by score in CM CD4 T and naive B: there the ribosomal against
+  MALAT1 axis is the division, not an artefact of the ranking.
+- The ranking by log ratio shows what else moves. NK: KLRC2 against FCER1G,
+  the adaptive NK phenotype, in both donors. CM CD4 T, donor 3: effector
+  genes (CCL5, NKG7, LGALS1) on the MALAT1 side. CM CD4 T, donor 2: long,
+  nuclear-retained transcripts (XIST, LUC7L3, AKAP9) on the MALAT1 side,
+  which points to cells with little cytoplasm.
+- Naive B of donor 2 was not divided in this run (3 clusters in two earlier
+  runs): another division near the threshold.
+
+**Cluster markers.** `cluster_markers()` compares each cluster with all
+other cells and ranks by AUC by default, as scran's `scoreMarkers()` does.
+Donor 2, four lineages (150 cells each, 1000 genes, 5 clusters in 59 s on 8
+cores):
+
+| Cluster (annotation) | Top by AUC | Top by log ratio |
+|---|---|---|
+| 88 cells (naive B) | IGKC, CD74, HLA-DRA, RPL18A, IGHM | IGKC, FCER2, MEF2C, HLA-DMB, TCL1A |
+| 61 cells (naive B) | IGLC2, IGHM, CD74, HLA-DRA, CD79A | IGLC3, IGLC2, IGLC1, CD79A, IGHD |
+| 152 cells (naive CD4 T) | RPS14, TPT1, RPL32, RPS15A, RPS25 | PRKCQ-AS1, NOSIP, LDHB, CD27, FLT3LG, IL7R |
+| 134 cells (EM CD8 T, 18 NK) | CCL5, CMC1, GZMK, IL32, CD8B | GZMK, CD8B, CD8A, DUSP2, CMC1 |
+| 165 cells (NK, 33 EM CD8 T) | NKG7, FGFBP2, B2M, PFN1, GZMB | FCER1G, SPON2, CLIC3, TYROBP, PRF1 |
+
+Both rankings name each lineage, and the two B clusters are the kappa and
+lambda light chains. For naive CD4 T the AUC lists ribosomal genes (higher
+in naive T cells than in the other lineages, and seen in every cell, so
+they separate cells well), while the log ratio gives the usual naive T
+markers. The two rankings answer different questions and are worth reading
+together.
 
 ## `calib-onek1k-knn.R`
 

@@ -39,11 +39,11 @@ See `tools/calibration/README.md`:
   count matrix (dense or sparse), a SingleCellExperiment or a Seurat object
   (both tested on small objects). The calibration
   scripts call it directly.
-- Done: `division_markers()` and `gene_blocks()`, descriptive statistics of
-  the genes in each division.
+- Done: `cluster_markers()`, `division_markers()` and `gene_blocks()`,
+  descriptive statistics (AUC, log ratio, detection, score) of the genes of
+  each cluster and division.
 - Next: cutting the tree at a depth; per-cell stability over repeated runs;
-  markers of a cluster against all other cells; valid gene tests (on the
-  held-out half of a count split).
+  valid gene tests (on the held-out half of a count split).
 - Label transfer by description-length affinity.
 - Plots (tree, embeddings coloured by cluster), with ggplot2 and base
   engines.

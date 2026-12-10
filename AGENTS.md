@@ -86,7 +86,7 @@ tests every division (invariant 4). Two ways to build what an SBM fits:
    never by ID.
 8. **Never test genes on the counts that chose the clusters.** A division
    is picked for separating the cells, so its genes differ between the parts
-   even in noise. `division_markers()` and `gene_blocks()` report
+   even in noise. The marker functions (`R/markers.R`) report
    descriptive statistics only (`.division_stats()`). A p-value for a gene
    must come from counts the division did not see (the held-out half of a
    count split) and be checked with a script in `tools/calibration/`.

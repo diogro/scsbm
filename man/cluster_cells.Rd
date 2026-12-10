@@ -69,9 +69,14 @@ it was divided.
 \item \code{markers}: one row per gene and accepted division, with the gene's
 block in the division's fit and how it differs between the two parts
 (\code{child_1}, \code{child_2}): counts per 10,000 (\code{rate_1}, \code{rate_2}),
-fraction of cells with a count (\code{detected_1}, \code{detected_2}), \code{lfc}
-(log2, part 1 over part 2) and \code{score} in nats. Read it with
+fraction of cells with a count (\code{detected_1}, \code{detected_2}), \code{auc} (the
+chance that a cell of part 1 has more of the gene than a cell of part
+2), \code{lfc} (log2, part 1 over part 2), \code{dispersion} (the gene's variance
+over its Poisson variance, within the parts) and \code{score}. Read it with
 \code{\link[=division_markers]{division_markers()}} and \code{\link[=gene_blocks]{gene_blocks()}}.
+\item \code{cluster_markers}: the same statistics for each cluster (part 1)
+against all other cells (part 2), when there is more than one cluster.
+Read it with \code{\link[=cluster_markers]{cluster_markers()}}.
 \item \code{genes}: the genes used.
 \item \code{settings}: the arguments.
 }

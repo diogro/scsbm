@@ -29,13 +29,16 @@ fit <- cluster_cells(counts)   # genes x cells raw counts, sparse or dense
 fit
 table(fit$cluster)
 fit$tree                       # every test: cells, gain, p-value, divided
+cluster_markers(fit)           # genes higher in each cluster than elsewhere
 division_markers(fit)          # genes higher in each part of every division
 gene_blocks(fit)               # groups of genes that change together
 ```
 
-The marker tables describe each division (shares of the counts, log ratios,
-a score in nats). They carry no p-values: the division was chosen on the
-same counts, so testing its genes on them would find differences in noise.
+The marker tables rank genes by AUC (the chance that a cell of the cluster
+has more of the gene than a cell outside it), or by log ratio, and also give
+the fraction of cells where each gene is seen. They carry no p-values: the
+clusters were chosen on the same counts, so testing their genes on them
+would find differences in noise.
 
 Why the test: on simulated counts of one cell type and on real cells of one
 annotated type, a neighbour-graph SBM (the strategy of

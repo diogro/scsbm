@@ -18,7 +18,7 @@ A data frame with one row per division and gene block: \code{node},
 \code{block}, \code{n_genes}, the block's share of the counts in each part
 (\code{share_1}, \code{share_2}, as fractions; the parts are \code{child_1} and
 \code{child_2}), \code{lfc} (log2 of \code{share_1 / share_2}), \code{score} (the sum of
-its genes' scores, in nats; see \code{\link[=division_markers]{division_markers()}}) and \code{genes} (the
+its genes' scores; see \code{\link[=division_markers]{division_markers()}}) and \code{genes} (the
 \code{n} highest-scoring genes). Rows are ordered by score within a node.
 }
 \description{

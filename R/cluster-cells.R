@@ -67,9 +67,14 @@
 #' - `markers`: one row per gene and accepted division, with the gene's
 #'   block in the division's fit and how it differs between the two parts
 #'   (`child_1`, `child_2`): counts per 10,000 (`rate_1`, `rate_2`),
-#'   fraction of cells with a count (`detected_1`, `detected_2`), `lfc`
-#'   (log2, part 1 over part 2) and `score` in nats. Read it with
+#'   fraction of cells with a count (`detected_1`, `detected_2`), `auc` (the
+#'   chance that a cell of part 1 has more of the gene than a cell of part
+#'   2), `lfc` (log2, part 1 over part 2), `dispersion` (the gene's variance
+#'   over its Poisson variance, within the parts) and `score`. Read it with
 #'   [division_markers()] and [gene_blocks()].
+#' - `cluster_markers`: the same statistics for each cluster (part 1)
+#'   against all other cells (part 2), when there is more than one cluster.
+#'   Read it with [cluster_markers()].
 #' - `genes`: the genes used.
 #' - `settings`: the arguments.
 #'
@@ -197,8 +202,23 @@ cluster_cells <- function(x, genes = NULL, n_genes = 1000L,
   }
   markers$gene <- gene_names[markers$gene]
   rownames(markers) <- NULL
+  # each cluster against every other cell with counts
+  ids <- seq_len(next_cluster)
+  used <- which(!empty)
+  cluster_stats <- if (next_cluster > 1L) {
+    do.call(rbind, lapply(ids, function(k) {
+      s <- .division_stats(X[used, , drop = FALSE], ifelse(cluster[used] == k, 1L, 2L), NA)
+      s$block <- NULL
+      cbind(data.frame(cluster = k, n_cells = sum(cluster == k), gene = gene_names), s)
+    }))
+  } else {
+    s <- .division_stats(X[integer(0), integer(0), drop = FALSE], integer(0), integer(0))
+    s$block <- NULL
+    cbind(data.frame(cluster = integer(0), n_cells = integer(0), gene = gene_names[0L]), s)
+  }
   structure(list(
     cluster = cluster, node = node_of, tree = do.call(rbind, nodes), markers = markers,
+    cluster_markers = cluster_stats,
     genes = gene_names,
     settings = list(test = test, alpha = alpha, null_reps = null_reps, n_perm = n_perm,
                     min_cells = min_cells, min_size = min_size, max_depth = max_depth,
@@ -321,6 +341,16 @@ print.scsbm_clusters <- function(x, ...) {
 # and made the null too quiet for the genes that drive the division. The
 # sums are expanded so that only the nonzero counts are visited.
 .null_params <- function(X) {
+  m <- .moment_sums(X)
+  theta <- ifelse(m$ok & m$excess > 0, m$sum_mu2 / m$excess, Inf)
+  list(lib = m$lib, p = m$s1 / sum(m$lib), theta = pmax(theta, 0.05))
+}
+
+# Per gene, with mu = r_g * (library size without gene g) for the cells of X
+# as one type: the count total `s1` (which is also the sum of mu), the sum
+# of mu^2, and `excess`, the sum of (x - mu)^2 - mu, the variance beyond
+# Poisson. `ok` is FALSE for a gene holding every count.
+.moment_sums <- function(X) {
   lib <- Matrix::rowSums(X)
   s1 <- Matrix::colSums(X)
   X2 <- X
@@ -332,8 +362,7 @@ print.scsbm_clusters <- function(x, ...) {
   r <- s1 / (L1 - s1)
   sum_mu2 <- r^2 * (L2 - 2 * sl + s2)
   excess <- s2 - 2 * r * (sl - s2) + sum_mu2 - s1
-  theta <- ifelse(is.finite(r) & excess > 0, sum_mu2 / excess, Inf)
-  list(lib = lib, p = s1 / L1, theta = pmax(theta, 0.05))
+  list(lib = lib, s1 = s1, sum_mu2 = sum_mu2, excess = excess, ok = is.finite(r))
 }
 
 # Counts with the library sizes, gene proportions and NB sizes of `par` and
@@ -445,27 +474,63 @@ print.scsbm_clusters <- function(x, ...) {
 # What the genes do in a division of the cells of X into two parts: for each
 # gene its block in the two-block fit, its share of the counts in each part
 # (per 10,000), the fraction of cells of each part where it is seen, the
-# log2 ratio of the shares (part 1 over part 2, half a count added), and the
-# nats saved by giving it its own share in each part (a Poisson likelihood
-# ratio). These describe the division; they are not tests, because the
-# division was chosen on the same counts.
+# log2 ratio of the shares (part 1 over part 2, half a count added), the AUC
+# (.auc_sparse()), its overdispersion and its score. These describe the division; they are not
+# tests, because the division was chosen on the same counts.
+#
+# The score is the nats saved by giving the gene its own share in each part
+# (a Poisson likelihood ratio) divided by the gene's dispersion: its
+# variance over its Poisson variance, around each part's own share (a
+# Pearson estimate, at least 1). Counts are overdispersed and the more so
+# the more abundant the gene, so the Poisson ratio alone ranked a 30% shift
+# in a ribosomal gene above a threefold change in a rare one; dividing by
+# the dispersion is the quasi-likelihood correction. Dispersion is measured
+# within the parts because a gene that differs between them is overdispersed
+# over the node for that reason alone.
 .division_stats <- function(X, part, gene_blocks) {
   first <- part == suppressWarnings(min(part))
   seen <- X
   seen@x[] <- 1
-  k1 <- Matrix::colSums(X[first, , drop = FALSE])
-  k2 <- Matrix::colSums(X[!first, , drop = FALSE])
+  m1 <- .moment_sums(X[first, , drop = FALSE])
+  m2 <- .moment_sums(X[!first, , drop = FALSE])
+  k1 <- m1$s1
+  k2 <- m2$s1
   L1 <- sum(k1)
   L2 <- sum(k2)
+  excess <- ifelse(m1$ok, m1$excess, 0) + ifelse(m2$ok, m2$excess, 0)
+  dispersion <- 1 + pmax(excess, 0) / pmax(k1 + k2, 1)
   xlogy <- function(k, e) ifelse(k > 0, k * log(k / e), 0)
+  poisson <- xlogy(k1, (k1 + k2) * L1 / (L1 + L2)) + xlogy(k2, (k1 + k2) * L2 / (L1 + L2))
   data.frame(
     block = as.integer(gene_blocks),
     rate_1 = 1e4 * k1 / L1, rate_2 = 1e4 * k2 / L2,
     detected_1 = Matrix::colSums(seen[first, , drop = FALSE]) / sum(first),
     detected_2 = Matrix::colSums(seen[!first, , drop = FALSE]) / sum(!first),
+    auc = .auc_sparse(X, first),
     lfc = log2(((k1 + 0.5) / L1) / ((k2 + 0.5) / L2)),
-    score = as.numeric(xlogy(k1, (k1 + k2) * L1 / (L1 + L2)) +
-                         xlogy(k2, (k1 + k2) * L2 / (L1 + L2))))
+    dispersion = as.numeric(dispersion), score = as.numeric(poisson / dispersion))
+}
+
+# Per gene, the chance that a cell of the first part has a larger share of
+# its counts in the gene than a cell of the other part, ties counting half
+# (the Wilcoxon statistic scaled to 0-1). Only nonzero counts are ranked:
+# the zeros of a gene are one tie at the bottom.
+.auc_sparse <- function(X, first) {
+  n <- nrow(X)
+  n1 <- sum(first)
+  n2 <- n - n1
+  out <- rep(NA_real_, ncol(X))
+  if (n1 == 0L || n2 == 0L) return(out)
+  lib <- Matrix::rowSums(X)
+  for (j in seq_len(ncol(X))) {
+    at <- seq.int(X@p[j] + 1L, length.out = X@p[j + 1L] - X@p[j])
+    cells <- X@i[at] + 1L
+    n0 <- n - length(at)
+    in1 <- first[cells]
+    r1 <- sum((rank(X@x[at] / lib[cells]) + n0)[in1]) + (n1 - sum(in1)) * (n0 + 1) / 2
+    out[j] <- (r1 - n1 * (n1 + 1) / 2) / (n1 * n2)
+  }
+  out
 }
 
 # Matched-noise test of a node. A division is accepted only if the two-block
