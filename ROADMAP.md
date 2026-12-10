@@ -48,6 +48,26 @@ Written around the methods that pass calibration:
 
 ## 4. Open questions
 
+- Overdispersion (see `tools/calibration/README.md`): the bipartite count
+  model is calibrated on Poisson noise but splits cell types once counts are
+  overdispersed (NB size 30 or less), and the neighbour-graph SBM splits
+  pure noise at every dispersion. Remedies:
+  - Tested (`calib-matched-null.R`): divisive splitting in which each split
+    must beat matched NB noise (sc-SHC's tree with the SBM description
+    length as the statistic). Calibrated with overdispersion (20 of 20
+    noise datasets give one cluster) and exact on clear planted types
+    (ARI 1.00 at lfc 2, NB size 30 and 10). To do: Poisson noise still
+    splits by a few nats in 2 of 5 runs (null distribution, not just its
+    normal fit); weak types are lost; it costs about 20 nested fits; a check
+    on real one-type data (OneK1K, one donor and one annotated type); then
+    decide whether it becomes `cluster_cells()`.
+  - Untested: fit the bipartite model to presence/absence or to a
+    variance-stabilised integer transform of the counts.
+  - Untested: for the neighbour graph, a null from neighbour graphs of
+    matched noise.
+- Use `edge_prior = "unipartite"` by default for the bipartite model: it
+  split less on noise and recovered planted types better than the Yen &
+  Larremore prior.
 - Scale of the bipartite model: edges are the nonzero counts, tens of
   millions at 10k cells.
 - Whether to subsample genes (highly variable genes) for the bipartite model,
