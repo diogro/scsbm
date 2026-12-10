@@ -37,7 +37,7 @@ See `tools/calibration/README.md`:
 - Done: `cluster_cells()`, divisive clustering with the bipartite count
   model and a matched-noise or count-splitting test per division. Input a
   count matrix (dense or sparse), a SingleCellExperiment or a Seurat object
-  (the last two are not yet tested against real objects). The calibration
+  (both tested on small objects). The calibration
   scripts call it directly.
 - Done: `division_markers()` and `gene_blocks()`, descriptive statistics of
   the genes in each division.

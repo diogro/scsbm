@@ -139,3 +139,17 @@ test_that("a SingleCellExperiment is read from its counts assay", {
   expect_equal(a$cluster, b$cluster)
   expect_error(cluster_cells(sce, assay = "logcounts"), "no assay")
 })
+
+test_that("a Seurat object is read from its counts layer", {
+  skip_if_not_installed("SeuratObject")
+  set.seed(20)
+  s <- sim_counts(types = 2L, n = 100L)
+  so <- SeuratObject::CreateSeuratObject(counts = Matrix::Matrix(s$x, sparse = TRUE))
+  set.seed(2)
+  a <- cluster_cells(so, null_reps = 4, starts = 2)
+  set.seed(2)
+  b <- cluster_cells(s$x, null_reps = 4, starts = 2)
+  expect_equal(a$cluster, b$cluster)
+  expect_equal(a$genes, b$genes)
+  expect_error(cluster_cells(so, assay = "data"), "no layer")
+})

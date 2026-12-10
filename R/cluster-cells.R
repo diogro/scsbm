@@ -250,6 +250,9 @@ print.scsbm_clusters <- function(x, ...) {
     if (!requireNamespace("SeuratObject", quietly = TRUE)) {
       stop("SeuratObject is needed to read this object", call. = FALSE)
     }
+    if (!assay %in% SeuratObject::Layers(x)) {
+      stop("the object's default assay has no layer '", assay, "'", call. = FALSE)
+    }
     m <- SeuratObject::LayerData(x, layer = assay)
   } else {
     m <- x
