@@ -25,6 +25,9 @@ navbar:
     right: [search, github, lightswitch]
 
 reference:
+- title: Clustering
+  contents:
+  - cluster_cells
 - title: Package
   contents:
   - scsbm-package

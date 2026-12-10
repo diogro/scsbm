@@ -155,6 +155,31 @@ Earlier versions, and what they taught:
    (`divisive(dispersion = "within")`) instead of pooled over the node was no
    better in version 1.
 
+### Count splitting
+
+`calib-matched-null.R ... split` runs the same design with count splitting
+(Neufeld et al. 2024) in place of simulated noise: the counts are thinned
+into two independent halves (beta-binomial with the estimated NB sizes), the
+division is found on one half and tested on the other against 50
+permutations of its cell labels. 2 min for the whole design on 8 cores.
+
+| | matched null | count splitting |
+|---|---|---|
+| noise, runs with one cluster | 25/25 | 25/25 |
+| NB size 30, lfc 0.5 / 1 / 2 (ARI) | 0.36 / 0.99 / 1.00 | 0.00 / 0.81 / 0.98 |
+| NB size 10, lfc 0.5 / 1 / 2 (ARI) | 0.04 / 0.77 / 1.00 | 0.02 / 0.31 / 0.92 |
+| seconds per dataset | 7-240 | 6-28 |
+
+Calibrated and about 8 times cheaper, but weaker, as expected from finding
+the division on half the counts; at NB size 10 and lfc 2 it also over-splits
+(7-10 clusters for 6 types). A first version accepted a division when it
+shortened the test half's description (no permutations). It was calibrated
+with a margin of about 700 nats, the cost of stating a balanced division of
+1000 cells, which the matched null cancels; ARI was 0.59 at lfc 1 with NB
+size 30. Not run on OneK1K with the scripts; `cluster_cells(test = "split")`
+gave 4 clusters (ARI 0.76) on one four-lineage set where the matched null
+gave 6 (0.74).
+
 ## `calib-onek1k.R`
 
 The matched-null test of `calib-matched-null.R` (code in `lib-divisive.R`) on

@@ -34,17 +34,21 @@ See `tools/calibration/README.md`:
 
 ## 3. API
 
-Written around the methods that pass calibration:
-
-- `cluster_cells(x, method = c("knn", "bipartite"), ...)`: input a sparse
-  count matrix, a SingleCellExperiment or a Seurat object. Returns labels per
-  hierarchy level, the consensus partition, per-cell marginals and cell
-  stability.
+- Done: `cluster_cells()`, divisive clustering with the bipartite count
+  model and a matched-noise or count-splitting test per division. Input a
+  count matrix (dense or sparse), a SingleCellExperiment or a Seurat object
+  (the last two are not yet tested against real objects).
+- Next: make the calibration scripts call the package code instead of
+  `lib-divisive.R`; cutting the tree at a depth; per-cell stability over
+  repeated runs; gene blocks and marker genes of each division.
 - Label transfer by description-length affinity.
-- Plots (hierarchy, marginals, embeddings coloured by level), with ggplot2
-  and base engines.
+- Plots (tree, embeddings coloured by cluster), with ggplot2 and base
+  engines.
 - A vignette running cells -> `cluster_cells()` ->
   `gensbm::aggregate_pseudobulk()` -> gene modules.
+- Scale: every test fits the flat SBM about 100 times; 1000 cells take 1-3
+  minutes. Large datasets need a cheaper first division (subsampled cells,
+  then assignment), not yet designed.
 
 ## 4. Open questions
 
@@ -62,9 +66,9 @@ Written around the methods that pass calibration:
     adaptive NK). Open: weak types are lost; continua such as central
     memory CD4 T are cut into up to 9 pieces; naive vs memory CD4 T is not
     resolved; whether programmes shared by many genes (cell quality) should
-    be in the null; cost (up to 50 nested fits), for which count splitting
-    (Neufeld et al.) is the alternative to try. This is the basis for
-    `cluster_cells()`.
+    be in the null; cost (up to 50 nested fits). Count splitting
+    (`test = "split"`) is calibrated too and about 8 times cheaper, but
+    weaker (ARI 0.81 against 0.99 at lfc 1, NB size 30).
   - Untested: fit the bipartite model to presence/absence or to a
     variance-stabilised integer transform of the counts.
   - Neighbour graph: on OneK1K naive CD4 T cells (`calib-onek1k-knn.R`) it

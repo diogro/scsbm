@@ -47,6 +47,8 @@ args <- commandArgs(trailingOnly = TRUE)
 reps <- if (length(args) >= 1L) as.integer(args[1L]) else 3L
 out_file <- if (length(args) >= 2L) args[2L] else NA_character_
 cores <- if (length(args) >= 3L) as.integer(args[3L]) else 1L
+# methods: nested (no null), null (matched noise), split (count splitting)
+methods <- if (length(args) >= 4L) strsplit(args[4L], ",")[[1L]] else c("nested", "null")
 rgraphtool_set_num_threads(1L)
 
 .here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))))
@@ -85,17 +87,24 @@ run_job <- function(i) {
   sim <- simulate_counts(props, j$lfc, j$size)
   rare <- if (j$scenario == "noise") NA_integer_ else length(PROPS_PLANTED)
 
-  t0 <- proc.time()[["elapsed"]]
-  nested <- fit_nested_gpa(sim$X)
-  t1 <- proc.time()[["elapsed"]]
-  dv <- divisive(sim$X, "pooled")
-  t2 <- proc.time()[["elapsed"]]
-  rbind(
-    cbind(j, score(nested, sim$type, rare, "bip_gpa", t1 - t0),
-          root_gain = NA_real_, root_threshold = NA_real_),
-    cbind(j, score(dv$labels, sim$type, rare, "bip_gpa_null", t2 - t1, nrow(dv$tests)),
-          root_gain = dv$tests$gain[1L], root_threshold = dv$tests$threshold[1L])
-  )
+  timed <- function(expr) {
+    t0 <- proc.time()[["elapsed"]]
+    v <- expr
+    list(v = v, sec = proc.time()[["elapsed"]] - t0)
+  }
+  out <- list()
+  if ("nested" %in% methods) {
+    r <- timed(fit_nested_gpa(sim$X))
+    out$nested <- cbind(j, score(r$v, sim$type, rare, "bip_gpa", r$sec),
+                        root_gain = NA_real_, root_threshold = NA_real_)
+  }
+  for (m in intersect(c("null", "split"), methods)) {
+    r <- timed(divisive(sim$X, "pooled", m))
+    dv <- r$v
+    out[[m]] <- cbind(j, score(dv$labels, sim$type, rare, paste0("bip_gpa_", m), r$sec, nrow(dv$tests)),
+                      root_gain = dv$tests$gain[1L], root_threshold = dv$tests$threshold[1L])
+  }
+  do.call(rbind, out)
 }
 
 t_start <- proc.time()[["elapsed"]]

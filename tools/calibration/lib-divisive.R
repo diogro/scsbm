@@ -10,6 +10,7 @@ STARTS_TWO <- 4L
 TOP_GENES <- 5L
 MIN_CELLS <- 10L
 MIN_HALF <- 5L
+N_PERM <- 50L
 MAX_DEPTH <- 8L
 
 # ---------------------------------------------------------------------------
@@ -111,7 +112,7 @@ split_gain <- function(X) {
   dl_one <- min(one$fit$description_length,
                 dl_with_cells(two, rep(1L, sum(two$type == 0L))))
   list(gain = dl_one - two$fit$description_length,
-       cells = bipartite_membership(two)[[1L]])
+       cells = bipartite_membership(two)[[1L]], one = one, two = two)
 }
 
 # One test. A split is accepted only if
@@ -155,8 +156,75 @@ test_split <- function(X, dispersion, alpha) {
   out
 }
 
-divisive <- function(X, dispersion = c("pooled", "within")) {
+# ---------------------------------------------------------------------------
+# Count splitting (Neufeld et al. 2024): the alternative to simulating a null
+
+# Thin a count matrix into two independent halves. For NB counts with size
+# theta, X1 | X ~ BetaBinomial(X, eps * theta, (1 - eps) * theta) makes X1
+# and X - X1 independent NB counts; Poisson genes (theta = Inf) are thinned
+# binomially. The halves are independent only as far as theta is right.
+thin_counts <- function(X, theta, eps = 0.5) {
+  t <- Matrix::mat2triplet(X, uniqT = TRUE)
+  th <- theta[t$j]
+  p <- ifelse(is.finite(th), stats::rbeta(length(th), eps * pmin(th, 1e8), (1 - eps) * pmin(th, 1e8)), eps)
+  x1 <- stats::rbinom(length(t$x), t$x, p)
+  mk <- function(x) Matrix::sparseMatrix(i = t$i[x > 0], j = t$j[x > 0], x = as.numeric(x[x > 0]), dims = dim(X))
+  list(mk(x1), mk(t$x - x1))
+}
+
+# One test by count splitting: find the best two-block split on one half of
+# the counts, and test it on the other half, where the cell labels are
+# independent of the counts if there is no structure. The statistic is the
+# description length of the test half under the split (gene blocks from the
+# training half); its null is the same with the cell labels permuted
+# (N_PERM times, normal fit). No count matrix is simulated and nothing is
+# refitted. Requiring instead that the split shorten the test half's
+# description (gain > 0) was calibrated but weak: a balanced split of 1000
+# cells costs about 700 nats to state, which the matched null cancels and a
+# plain MDL comparison on half the counts does not (ARI 0.59 against 0.99
+# at lfc 1, NB size 30).
+test_split_cs <- function(X, alpha) {
+  out <- list(split = FALSE, cells = rep(1L, nrow(X)), gain = NA_real_, p = NA_real_,
+              alpha = alpha, threshold = 0, null_reps = 0L)
+  h <- thin_counts(X, nb_null_params(X)$theta)
+  genes <- Matrix::colSums(h[[1L]]) > 0 & Matrix::colSums(h[[2L]]) > 0
+  cells <- Matrix::rowSums(h[[1L]][, genes]) > 0 & Matrix::rowSums(h[[2L]][, genes]) > 0
+  if (sum(cells) < MIN_CELLS || sum(genes) < 2L) return(out)
+  X1 <- h[[1L]][cells, genes, drop = FALSE]
+  X2 <- h[[2L]][cells, genes, drop = FALSE]
+  train <- split_gain(X1)
+  out$train_gain <- train$gain
+  if (train$gain <= 0 || length(unique(train$cells)) < 2L) {
+    out$gain <- train$gain
+    return(out)
+  }
+  one2 <- fit_flat(X2, 1L)
+  dl <- function(blocks) bipartite_description_length(bipartite_block_state(
+    one2$graph, blocks = blocks, eweight = "count", edge_prior = "unipartite"))
+  merged <- train$two$blocks
+  merged[train$two$type == 0L] <- 1L
+  blocks <- train$two$blocks
+  is_cell <- train$two$type == 0L
+  dl_obs <- dl(blocks)
+  dl_perm <- vapply(seq_len(N_PERM), function(k) {
+    b <- blocks
+    b[is_cell] <- sample(blocks[is_cell])
+    dl(b)
+  }, numeric(1))
+  out$gain <- min(one2$fit$description_length, dl(merged)) - dl_obs
+  out$p <- stats::pnorm(dl_obs, mean(dl_perm), stats::sd(dl_perm))
+  out$threshold <- out$gain - (mean(dl_perm) + stats::qnorm(alpha) * stats::sd(dl_perm) - dl_obs)
+  out$split <- out$p < alpha
+  # cells empty in a half join the larger block
+  lab <- rep(as.integer(names(which.max(table(train$cells)))), nrow(X))
+  lab[cells] <- train$cells
+  out$cells <- lab
+  out
+}
+
+divisive <- function(X, dispersion = c("pooled", "within"), test = c("null", "split")) {
   dispersion <- match.arg(dispersion)
+  test <- match.arg(test)
   labels <- integer(nrow(X))
   tests <- list()
   next_label <- 0L
@@ -165,7 +233,7 @@ divisive <- function(X, dispersion = c("pooled", "within")) {
     Xn <- Xn[, colSums(Xn) > 0, drop = FALSE]
     if (length(idx) >= MIN_CELLS && depth < MAX_DEPTH) {
       alpha <- ALPHA * (length(idx) - 1) / (nrow(X) - 1)
-      t <- test_split(Xn, dispersion, alpha)
+      t <- if (test == "null") test_split(Xn, dispersion, alpha) else test_split_cs(Xn, alpha)
       tests[[length(tests) + 1L]] <<- data.frame(depth = depth, n = length(idx),
                                                  gain = t$gain, threshold = t$threshold,
                                                  p = t$p, alpha = t$alpha, split = t$split)
