@@ -22,6 +22,10 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/onek1k.html">Blood cells of one donor: OneK1K</a></li>
+  </ul></li>
 <li class="active nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json"></form></li>
@@ -46,7 +50,17 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.0.9000" id="scsbm-0009000">scsbm 0.0.0.9000<a class="anchor" aria-label="anchor" href="#scsbm-0009000"></a></h2>
-<ul><li>Package scaffold: rules (<code>AGENTS.md</code>), developer notes, roadmap and the calibration plan. There is no user-facing API yet.</li>
+<ul><li>
+<code><a href="../reference/cluster_cells.html">cluster_cells()</a></code>: divisive clustering of cells with the bipartite count SBM, in which each division must beat negative binomial noise matched to the cells (<code>test = "null"</code>) or hold on an independent half of the counts (<code>test = "split"</code>, count splitting). Reads matrices, sparse matrices, SingleCellExperiment and Seurat objects. Needs rgraphtool &gt;= 0.10.0.</li>
+<li>
+<code><a href="../reference/division_markers.html">cluster_markers()</a></code>, <code><a href="../reference/division_markers.html">division_markers()</a></code> and <code><a href="../reference/gene_blocks.html">gene_blocks()</a></code>: the genes that mark each cluster against all other cells, and the genes and gene blocks that differ between the two parts of each division, from per-gene statistics that <code><a href="../reference/cluster_cells.html">cluster_cells()</a></code> now returns (<code>fit$cluster_markers</code>, <code>fit$markers</code>). Descriptive, with no p-values. Genes are ranked by AUC (the Wilcoxon statistic on a 0 to 1 scale), by log ratio, or by a Poisson likelihood ratio divided by the gene’s overdispersion.</li>
+<li>
+<code><a href="../reference/cluster_cells.html">cluster_cells()</a></code> grows the tree one level at a time, and the nodes of a level, their noise replicates and the fits of each share the <code>cores</code> workers. Results do not depend on <code>cores</code>. Nodes are now numbered level by level.</li>
+<li>
+<code>cluster_cells(reference = )</code> clusters a random or chosen subset of the cells and assigns every other cell to the cluster under which its counts are most likely (negative binomial, one dispersion per gene). New <code><a href="../reference/assign_cells.html">assign_cells()</a></code> does the same for the cells of another dataset. Fits now hold <code>reference</code>, <code>margin</code> (per cell, the log-likelihood of its cluster over the next best) and <code>profiles</code>.</li>
+<li>New vignette <code><a href="../articles/onek1k.html">vignette("onek1k")</a></code>: the blood cells of one OneK1K donor clustered, compared with the published cell types, and carried to a second donor, starting from the downloaded <code>.h5ad</code> file. Its results are precomputed by <code>tools/vignettes/onek1k-precompute.R</code>, which runs the code the vignette shows.</li>
+<li>Calibration scripts and results in <code>tools/calibration/</code>. The scripts call <code><a href="../reference/cluster_cells.html">cluster_cells()</a></code> itself.</li>
+<li>Package scaffold: rules (<code>AGENTS.md</code>), developer notes, roadmap and the calibration plan.</li>
 </ul></div>
   </main></div>
 

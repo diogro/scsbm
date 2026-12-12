@@ -37,6 +37,52 @@ simulate_counts <- function(props, lfc, size, n_markers = 25L) {
   list(X = X[keep_c, keep_g, drop = FALSE], type = type[keep_c])
 }
 
+# One cell type whose gene proportions move along continuous factors:
+# log proportion of gene g in cell c = log base_g + sum_k L_gk f_ck, with
+# standard normal cell scores f and loadings L ~ N(0, factor_sd) on a
+# `share` of the genes per factor (0 elsewhere). There are no types: the
+# cells form one cloud. A null with independent genes has no such
+# covariation, so this is the case where it is expected to fail.
+simulate_factors <- function(n_factors, factor_sd, size, share = 0.1) {
+  n <- N_CELLS
+  base <- exp(rnorm(N_GENES, log(0.5), 1.5))
+  L <- matrix(0, N_GENES, n_factors)
+  for (k in seq_len(n_factors)) {
+    m <- sample(N_GENES, round(share * N_GENES))
+    L[m, k] <- rnorm(length(m), 0, factor_sd)
+  }
+  f <- matrix(rnorm(n * n_factors), n, n_factors)
+  P <- exp(sweep(tcrossprod(f, L), 2, log(base), "+"))
+  P <- P / rowSums(P)
+  libsize <- exp(rnorm(n, log(2000), 0.5))
+  mu <- libsize * P
+  x <- if (is.infinite(size)) rpois(length(mu), mu) else rnbinom(length(mu), mu = mu, size = size)
+  X <- Matrix(matrix(x, n, N_GENES), sparse = TRUE)
+  X <- X[rowSums(X) > 0, colSums(X) > 0, drop = FALSE]
+  list(X = X, type = rep(1L, nrow(X)))
+}
+
+# Noise made from real cells (X, cells x genes, sparse) without a model:
+# each gene's counts are permuted among the cells of the same stratum of
+# library size. Keeps every gene's distribution and its relation to library
+# size, and removes the covariation between genes, so one cluster is
+# expected. Visits the nonzero counts only.
+permute_within_strata <- function(X, n_strata = 10L) {
+  X <- methods::as(X, "CsparseMatrix")
+  n <- nrow(X)
+  s <- as.integer(cut(rank(Matrix::rowSums(X), ties.method = "first"), n_strata, labels = FALSE))
+  cells <- split(seq_len(n), s)
+  tr <- Matrix::summary(X)
+  grp <- split(seq_len(nrow(tr)), list(s[tr$i], tr$j), drop = TRUE)
+  new_i <- integer(nrow(tr))
+  new_i[unlist(grp)] <- unlist(lapply(grp, function(r) {
+    pool <- cells[[as.character(s[tr$i[r[1L]]])]]
+    pool[sample.int(length(pool), length(r))]
+  }))
+  Y <- Matrix::sparseMatrix(i = new_i, j = tr$j, x = tr$x, dims = dim(X), dimnames = dimnames(X))
+  Y[Matrix::rowSums(Y) > 0, Matrix::colSums(Y) > 0, drop = FALSE]
+}
+
 # ---------------------------------------------------------------------------
 # Metrics
 

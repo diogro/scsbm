@@ -21,13 +21,14 @@ home:
 
 navbar:
   structure:
-    left: [intro, reference, news]
+    left: [intro, reference, articles, news]
     right: [search, github, lightswitch]
 
 reference:
 - title: Clustering
   contents:
   - cluster_cells
+  - assign_cells
 - title: Genes
   contents:
   - division_markers
@@ -36,3 +37,9 @@ reference:
 - title: Package
   contents:
   - scsbm-package
+
+articles:
+- title: Vignettes
+  navbar: ~
+  contents:
+  - onek1k

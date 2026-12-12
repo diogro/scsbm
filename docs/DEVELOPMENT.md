@@ -25,6 +25,21 @@ Test conventions follow `gensbm`: assert numbers against reference
 computations, add a regression test for every bug fix, and seed every
 stochastic test.
 
+## Vignettes
+
+`vignettes/onek1k.Rmd` runs no fit when it is built. Its chunks that
+read the data or fit are marked `eval = FALSE`, and a hidden chunk loads
+`vignettes/onek1k.rds`. That file is written by
+`tools/vignettes/onek1k-precompute.R`, which runs every chunk a reader
+sees, in order and as written, on the downloaded dataset (see the header
+of the script). So:
+
+- Code shown in the vignette must run from top to bottom on its own. A
+  shown chunk that should not be run by the script takes `purl = FALSE`.
+- Run the script again, with the installed `scsbm`, when the shown code
+  or the fits change, and reread the prose of the vignette against the
+  new numbers. `--smoke` checks in minutes that every chunk runs.
+
 ## R CMD check
 
 ``` bash

@@ -4,7 +4,7 @@
 #
 # Usage: Rscript tools/calibration/calib-onek1k.R <donor dir> [out.csv] [cores]
 # <donor dir> holds donor*.rds from extract-onek1k-donors.R. Needs scsbm,
-# rgraphtool >= 0.9.0 and Matrix.
+# rgraphtool >= 0.10.0 and Matrix.
 #
 # Sets, per donor:
 #   one type   each of four large types (CM CD4 T, naive CD4 T, NK, naive B)
@@ -23,7 +23,7 @@ suppressMessages({
   library(scsbm)
   library(Matrix)
 })
-stopifnot(packageVersion("rgraphtool") >= "0.9.0")
+stopifnot(packageVersion("rgraphtool") >= "0.10.0")
 options(width = 200)
 
 args <- commandArgs(trailingOnly = TRUE)

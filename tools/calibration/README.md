@@ -64,6 +64,40 @@ Limits: one dispersion for all genes and independent noise per entry; only
 up-regulated markers; 3 starts per fit and no consensus over runs; one
 Leiden resolution.
 
+### Rerun with rgraphtool 0.10.0
+
+rgraphtool 0.10.0 searches bipartite fits as graph-tool 4.2 does (blocks are
+merged level by level and the sweeps no longer create blocks), and fits of
+the same data differ from those of 0.9.0. Same design, run on 2026-12-12:
+
+| NB size | knn_shuffled | knn_leiden | knn_sbm (finest) | bip_gpa | bip_yl |
+|---|---|---|---|---|---|
+| Poisson | 5/5 | 0/5 (5-7) | 0/5 (52-71) | 5/5 | 5/5 |
+| 100 | 5/5 | 0/5 (4-6) | 0/5 (47-62) | 4/5 (1-4) | 5/5 |
+| 30 | 5/5 | 0/5 (5-7) | 0/5 (43-59) | 0/5 (4-8) | 2/5 (1-21) |
+| 10 | 5/5 | 0/5 (5-7) | 0/5 (44-54) | 0/5 (14-19) | 0/5 (54-95) |
+| 3 | 5/5 | 0/5 (4-8) | 0/5 (47-61) | 0/5 (45-52) | 0/5 (456-623) |
+
+| NB size | lfc | knn_leiden | knn_sbm | bip_gpa | bip_yl |
+|---|---|---|---|---|---|
+| 30 | 0.5 | 0.44 / 0.07 | 0.22 / 0.14 | 0.61 / 0.42 | 0.36 / 0.35 |
+| 30 | 1 | 0.99 / 0.62 | 0.74 / 0.92 | 0.72 / 1.00 | 0.53 / 1.00 |
+| 30 | 2 | 1.00 / 1.00 | 0.98 / 1.00 | 0.73 / 1.00 | 0.51 / 1.00 |
+| 10 | 0.5 | 0.24 / 0.06 | 0.13 / 0.12 | 0.19 / 0.15 | 0.05 / 0.16 |
+| 10 | 1 | 0.93 / 0.30 | 0.66 / 0.70 | 0.35 / 0.85 | 0.14 / 0.77 |
+| 10 | 2 | 1.00 / 1.00 | 0.95 / 1.00 | 0.34 / 1.00 | 0.69 / 0.80 |
+
+- The neighbour-graph methods do not use the bipartite search and give the
+  same picture as before.
+- The bipartite fits still give one block on Poisson noise. With
+  overdispersion the new search finds more blocks than the old one did
+  (`bip_gpa`: 14-19 against 8-14 at NB size 10, and 45-52 against 24-31 at
+  NB size 3). The better search finds more of the structure that a Poisson
+  model sees in overdispersed counts.
+- For the same reason the best ARI of `bip_gpa` on planted types is lower at
+  lfc 1 and 2 (0.72-0.73 against 0.80-0.97 at NB size 30), while the rare
+  type is found more often (F1 0.85 against 0.49 at NB size 10 and lfc 1).
+
 ## `calib-matched-null.R`
 
 Divisive clustering with the bipartite model, in which every two-way split of
@@ -199,6 +233,52 @@ The same as the script version within the spread between replicates. The
 times are not comparable with the table above: the two runs overlapped on
 one machine (16 processes on 10 cores).
 
+### Rerun with rgraphtool 0.10.0
+
+Run on 2026-12-12 with the bipartite search of rgraphtool 0.10.0, 5
+replicates per setting (60 min for the matched null and 6 min for count
+splitting, on 15 workers each). A run of the day before with the
+development version of that search (0.9.1) gave the same clusters in every
+dataset.
+
+**Pure noise: runs out of 5 with one cluster.**
+
+| NB size | bip_gpa (nested, no null) | null | gain - threshold |
+|---|---|---|---|
+| Poisson | 5/5 | 5/5 | -49 to -43 |
+| 100 | 4/5 (1-3 clusters) | 5/5 | -141 to -24 |
+| 30 | 0/5 (4-7) | 5/5 | -282 to -87 |
+| 10 | 0/5 (12-18) | 5/5 | -1342 to -164 |
+| 3 | 0/5 (44-51) | 5/5 | -2565 to -571 |
+
+**Six planted types: mean ARI (mean rare-type F1), clusters found.**
+
+| NB size | lfc | bip_gpa | null |
+|---|---|---|---|
+| 30 | 0.5 | 0.59 (0.45), 6-12 | 0.72 (0.10), 1-5 |
+| 30 | 1 | 0.75 (1.00), 7-10 | 1.00 (0.89), 6-7 |
+| 30 | 2 | 0.73 (1.00), 8-11 | 1.00 (1.00), 6 |
+| 10 | 0.5 | 0.17 (0.13), 18-23 | 0.18 (0.06), 1-4 |
+| 10 | 1 | 0.34 (0.95), 16-28 | 0.78 (0.64), 1-6 |
+| 10 | 2 | 0.30 (1.00), 23-25 | 1.00 (1.00), 6 |
+
+| | matched null | count splitting |
+|---|---|---|
+| noise, runs with one cluster | 25/25 | 25/25 |
+| NB size 30, lfc 0.5 / 1 / 2 (ARI) | 0.72 / 1.00 / 1.00 | 0.21 / 0.88 / 1.00 |
+| NB size 10, lfc 0.5 / 1 / 2 (ARI) | 0.18 / 0.78 / 1.00 | 0.04 / 0.62 / 0.98 |
+| seconds per dataset | 48-1714 | 37-168 |
+
+- Still calibrated: all 25 noise datasets give one cluster with both tests,
+  and no noise root comes within 24 nats of its threshold.
+- More power than with 0.9.0. The matched null now finds most of the weak
+  types at NB size 30 (ARI 0.72 against 0.32 at lfc 0.5), and count
+  splitting gains at every setting (0.62 against 0.35 at NB size 10 and
+  lfc 1).
+- The nested fit without a null divides noise more than before (see
+  `calib-noise.R`), so the test matters more with this search.
+- About four times slower per dataset.
+
 ## `calib-onek1k.R`
 
 The matched-null test of `calib-matched-null.R` on
@@ -282,6 +362,33 @@ by donor, with the script version in brackets:
   (RPS, RPL, EEF1A1) against MALAT1 and mitochondrial genes, the usual
   signature of cell quality or nuclear fraction, not of a subtype.
 - 43-418 s per set.
+
+**Rerun with rgraphtool 0.10.0 (2026-12-12, 46 min on 15 workers).**
+Clusters by donor, with the 0.9.0 run above in brackets:
+
+| Set | `cluster_cells()` |
+|---|---|
+| naive CD4 T | 1, 1, 1 (1, 1, 1) |
+| naive B | 8, 5, 5 (1, 3, 4) |
+| NK | 5 and 2 outlier cells, 1, 2 (2 and 2 outliers, 3, 2) |
+| CM CD4 T | 7, 16 and 4 outliers, 16 and 1 outlier (4, 5, 10) |
+| lineages, ARI | 0.76, 0.68, 0.70 with 6-7 clusters (0.82, 0.66, 0.65 with 5-7) |
+| naive vs CM CD4 T, ARI | 0.17, 0.15, 0.09 with 8-13 clusters (0.05, 0.18, 0.25) |
+
+- Naive CD4 T is one cluster in every donor again (root gain 12 to 254 nats
+  under the threshold), and the four lineages are recovered as before.
+- The heterogeneous types are divided further than with 0.9.0: CM CD4 T
+  into 16 clusters in two donors, and naive B into 5-8. Simulated noise is
+  still one cluster with this search (`calib-matched-null.R`), so these are
+  not divisions of NB noise. They are structure that the noise model does
+  not hold, and the better search finds more of it.
+- First divisions name the same genes as before. Lineages: ribosomal genes
+  against NKG7, B2M, CCL5 and CST7. Naive B: IGKC against IGLC2 and IGLC3 in
+  all three donors. NK donor 1: the 2 outlier cells with haemoglobin. CM
+  CD4 T: ribosomal and translation genes (RPS, RPL, EEF1A1, EEF1G) against
+  MALAT1 and mitochondrial genes in donors 2 and 3.
+- 181-2661 s per set. The nested fit without a null gives 9-24 clusters in
+  every set.
 
 ## `calib-onek1k-quality.R`
 
@@ -386,6 +493,30 @@ they separate cells well), while the log ratio gives the usual naive T
 markers. The two rankings answer different questions and are worth reading
 together.
 
+**Rerun with rgraphtool 0.10.0 (2026-12-12, 74 min on 15 workers).**
+Clusters with all genes | without quality genes (ARI between the two):
+
+| Type | Donor 1 | Donor 2 | Donor 3 |
+|---|---|---|---|
+| CM CD4 T | 11 \| 6 (0.14) | 13 \| 6 (0.16) | 14 \| 9 (0.10) |
+| naive CD4 T | 4 \| 2 (-0.02) | 1 \| 6 | 6 \| 6 (0.09) |
+| NK | 5 \| 4 (0.28) | 1 \| 3 | 2 \| 3 (0.24) |
+| naive B | 5 \| 4 (0.35) | 5 \| 3 (0.65) | 6 \| 4 (0.37) |
+
+- More clusters than with 0.9.0 in most sets, as in `calib-onek1k.R`.
+- The first divisions read as before. In CM CD4 T the parts differ in the
+  ribosomal fraction (AUC 0.90-0.99) and, in donors 2 and 3, in MALAT1 (AUC
+  0.04-0.08), with the mitochondrial fraction less different (AUC
+  0.27-0.46). In naive B the quality genes carry 4-6% of the score against
+  68-69% of the counts, and no quality measure differs (AUC 0.45-0.54).
+- Removing the quality genes still does not remove the divisions.
+- Naive CD4 T is not stable between runs. Donor 1 has 279 such cells, all
+  of them used here and in `calib-onek1k.R`. They gave one cluster there,
+  with the root 12 nats under its threshold, and 4 clusters here, where the
+  noise replicates and starts come from another random stream. Donor 3 gave
+  1 and 6, on different samples of 600 cells. A division this close to the
+  threshold depends on the replicates drawn.
+
 ## `calib-onek1k-knn.R`
 
 The schist pipeline (`lib-knn.R`: log-normalised counts, 20 PCs, k = 15
@@ -415,6 +546,138 @@ Rscript tools/calibration/calib-onek1k-knn.R onek1k calib-onek1k-knn.csv 8
   noise. Its first split follows immediate early genes (FOS, JUN, DUSP1,
   KLF6, PPP1R15A), the stress response that tissue dissociation induces:
   real covariation, but technical.
+
+**Rerun with rgraphtool 0.10.0 (2026-12-12).** The neighbour-graph fits do
+not use the bipartite search. Only the matched noise is new.
+
+| Donor (cells) | SBM levels, data | SBM levels, matched noise | Leiden, data / noise | Shuffled graph |
+|---|---|---|---|---|
+| 1 (279) | 13-1 | 8-1, 10-1, 6-1 | 6 / 6-8 | 1 |
+| 2 (600) | 34-6-1 | 22-2-1, 35-3-1, 35-5-1 | 5 / 7-8 | 1 |
+| 3 (600) | 43-8-1 | 36-4-1, 25-1, 23-1 | 5 / 8-9 | 1 |
+
+The same conclusion: as many fine blocks in matched noise (6-36) as in the
+cells (13-43).
+
+## `calib-cell-lines.R`
+
+`cluster_cells()` on cell lines, where the truth does not come from
+clustering: pure 293T and pure Jurkat (one cluster expected), their 50:50
+and 99:1 mixtures (10x Genomics v1 datasets), and the five lung cancer lines
+of sc-mixology (Tian et al. 2019). Each set is subsampled to 1000 cells and
+keeps its 1000 genes with the most counts. The sets are deep: the median
+cell has 10,000-18,000 UMIs, against about 2,500-5,000 in the OneK1K
+donors. Run on 2026-12-12 with rgraphtool 0.10.0 (3 h on 15 workers):
+
+```bash
+Rscript tools/calibration/calib-cell-lines.R <data dir> calib-cell-lines.csv 15 1000
+```
+
+**Clusters found (outlier cells), and for the mixtures the ARI with the
+cell line and the F1 of the best cluster for the rarest line.**
+
+| Set | Nested, no null | Matched null | Count splitting |
+|---|---|---|---|
+| 293T | 34 | 24 (16) | 24 (8) |
+| Jurkat | 51 | 41 (15) | 25 (8) |
+| Jurkat:293T 50:50 | 32, ARI 0.08, F1 0.26 | 37 (20), ARI 0.09, F1 0.37 | 29 (15), ARI 0.12, F1 0.31 |
+| Jurkat:293T 99:1 | 37, ARI 0.00, F1 1.00 | 25 (10), ARI 0.00, F1 0.71 | 28 (17), ARI 0.00, F1 0.19 |
+| five lines | 69, ARI 0.14, F1 0.37 | 45 (13), ARI 0.23, F1 0.41 | 27 (13), ARI 0.32, F1 0.45 |
+
+- **The test does not hold a pure cell line to one cluster.** 293T gives 24
+  clusters and Jurkat 41 with the matched null, not far below the nested fit
+  without a null (34 and 51). The root gain is 36,000-48,000 nats over its
+  threshold in the pure lines.
+- The clusters of the pure lines carry cell-cycle genes (HIST1H4C, PCNA,
+  CDK1, CCNB1, UBE2C, CKS2), mitochondrial genes and ribosomal genes. A
+  likely reading: a growing culture has cells in every phase of the cycle, and each phase is a
+  programme shared by many genes. The noise model treats genes as
+  independent given library size, so it counts such a programme as
+  structure, as it does the ribosomal axis in the OneK1K sets. At this depth
+  there are enough counts to divide along it many times.
+- In the mixtures the lines are cut into many pieces, so the ARI is low
+  (0.00-0.32) even where the clusters carry line genes (XIST, CA2 and CKB
+  for 293T, LCK, LEF1 and CD3D for Jurkat, GAGE12, AKR1C and CXCL genes in
+  the five lines). The script does not report how pure the clusters are in
+  cell line, which is what would say whether the pieces respect the lines.
+- Count splitting gives fewer clusters than the matched null in three of
+  the five sets and is about 10 times faster (630-930 s against
+  6300-10,000 s per set), but it does not give one cluster for a pure line
+  either.
+- A run of 2026-12-11 with the development version of the search
+  (rgraphtool 0.9.1) gave the same numbers. These sets were not run with
+  0.9.0.
+
+## `calib-reference.R`
+
+The two ways `cluster_cells()` handles many cells, on every cell of the
+five-line set and of the two mixtures: all cells clustered, or a random
+reference of 1000 cells clustered and the others assigned (3 draws). Run on
+2026-12-12 with rgraphtool 0.10.0 (4 h 16 min on 15 workers):
+
+```bash
+Rscript tools/calibration/calib-reference.R <data dir> calib-reference.csv 15
+```
+
+| Set (cells) | All cells: clusters, ARI | Reference of 1000: clusters, ARI | ARI of assigned cells | Seconds, all / reference |
+|---|---|---|---|---|
+| five lines (3822) | 94, 0.13 | 38-41, 0.25-0.26 | 0.25-0.26 | 3220 / 838-886 |
+| Jurkat:293T 50:50 (3388) | 80, 0.04 | 29-40, 0.09-0.12 | 0.09-0.13 | 2594 / 660-719 |
+| Jurkat:293T 99:1 (4185) | 74, 0.00 | 25-29, 0.00 | 0.00 | 3001 / 591-658 |
+
+- More cells give more clusters, not better ones: 94 clusters for five
+  lines with every cell against about 40 with a reference of 1000, and the
+  ARI falls from 0.25 to 0.13. This is the over-division of
+  `calib-cell-lines.R`. It grows with the number of cells, as expected if
+  larger nodes have the power to pass weaker divisions.
+- Assignment itself works. The assigned cells agree with the cell lines as
+  well as the reference cells do (ARI 0.25-0.26 against 0.23-0.27 in the
+  five lines), and 2-5% of the reference cells would be placed in another
+  cluster by their own likelihood, against 4-13% when every cell is
+  clustered.
+- The rare line of the 99:1 mixture (22 cells of 4185, 3-5 of them in a
+  reference) is found in two of three draws (F1 0.98) and missed in the
+  third (F1 0.16).
+- A reference is 3.6 to 5 times faster here.
+- The run of 2026-12-11 with rgraphtool 0.9.1 gave the same numbers.
+
+## `calib-scshc.R`
+
+`cluster_cells()` against sc-SHC (package `scSHC` 0.1.0), under rules fixed
+before the first run (see the header of the script and `ROADMAP.md`,
+phase 1). Three parts:
+
+- `sim`: both methods on NB noise, on noise drawn from sc-SHC's own null, on
+  one type with continuous factors, and on planted types, with several runs
+  per dataset for the ARI between runs.
+- `cross`: one test of all the cells with each statistic (SBM gain, sc-SHC's
+  Ward linkage) against each null (scsbm's NB, sc-SHC's Poisson log-normal),
+  to say which piece gives the level and the power.
+- `real`: the cell lines and the OneK1K sets, and noise made from real cells
+  by permuting each gene within strata of library size.
+
+```bash
+Rscript tools/calibration/calib-scshc.R 5 calib-scshc 8 sim,cross,real 5 <cell-line dir> <donor dir>
+```
+
+**Only a smoke run so far** (2026-12-12, parts `sim` and `cross`, one
+dataset per setting, 2 runs each, 49 min on 32 cores of a shared machine).
+The script runs from start to end. One dataset per setting supports no
+conclusion. What it showed, to be confirmed or refuted by the full run:
+
+- NB noise: one cluster from both methods at every size.
+- Noise from sc-SHC's null and the continuum: scsbm divided them (2
+  clusters, and 5 and 17-18), sc-SHC gave one cluster in 5 of 6 runs.
+- Planted types: scsbm found the rare type where its markers were clear (F1
+  0.97-1.00 in three of the settings), sc-SHC did not (F1 0.04-0.23) and
+  returned 4-5 clusters for 6 types.
+- `cross`: the two statistics agreed in 12 of 13 datasets under each null.
+  The null made the difference: sc-SHC's null left two equal types at lfc
+  0.25 and 0.5 undivided with either statistic, and scsbm's null divided the
+  continuum with either.
+- Time per fit at 1000 cells: scsbm 54-1950 s, sc-SHC 7-26 s.
+
+The part `real` has not been run.
 
 ## Planned
 

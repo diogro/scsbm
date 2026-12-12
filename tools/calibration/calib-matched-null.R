@@ -3,7 +3,7 @@
 # being split.
 #
 # Usage: Rscript tools/calibration/calib-matched-null.R [reps] [out.csv] [cores] [methods]
-# Needs scsbm, rgraphtool >= 0.9.0 and Matrix. Same simulated data as
+# Needs scsbm, rgraphtool >= 0.10.0 and Matrix. Same simulated data as
 # calib-noise.R (lib-sim.R): 1000 cells x 500 genes, pure noise at NB size
 # Inf, 100, 30, 10, 3, and six planted types at NB size 30 and 10.
 #
@@ -45,7 +45,7 @@ suppressMessages({
   library(scsbm)
   library(Matrix)
 })
-stopifnot(packageVersion("rgraphtool") >= "0.9.0")
+stopifnot(packageVersion("rgraphtool") >= "0.10.0")
 options(width = 200)
 
 args <- commandArgs(trailingOnly = TRUE)

@@ -4,7 +4,7 @@
 #
 # Usage: Rscript tools/calibration/calib-onek1k-quality.R <donor dir> [out.csv] [cores]
 # <donor dir> holds donor*.rds from extract-onek1k-donors.R. Needs scsbm,
-# rgraphtool >= 0.9.0 and Matrix.
+# rgraphtool >= 0.10.0 and Matrix.
 #
 # Per donor and annotated type (up to MAX_ONE cells), two fits:
 #   all     the N_GENES genes with the most counts;

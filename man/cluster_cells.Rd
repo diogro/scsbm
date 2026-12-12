@@ -16,6 +16,7 @@ cluster_cells(
   min_size = 5L,
   max_depth = 10L,
   starts = 4L,
+  reference = NULL,
   cores = NULL,
   assay = "counts",
   verbose = FALSE
@@ -50,8 +51,15 @@ counts, or a vector of row names or indices.}
 divided on the first principal component, and at the median of each of
 the most expressed genes) are always added.}
 
-\item{cores}{Worker processes for the noise replicates; \code{NULL} uses
-\code{getOption("rgraphtool.cores", 1)}.}
+\item{reference}{Cells to cluster when not all of them: a number of cells
+to draw at random, or cell names, indices or a logical vector. The
+other cells are assigned to the clusters found (see Large datasets).
+\code{NULL} clusters every cell.}
+
+\item{cores}{Worker processes (forked, so one on Windows); \code{NULL} uses
+\code{getOption("rgraphtool.cores", 1)}. The nodes of a tree level, their
+noise replicates and the fits of each share them. Results do not depend
+on \code{cores}.}
 
 \item{assay}{Name of the assay or layer holding the counts.}
 
@@ -63,7 +71,8 @@ An object of class \code{scsbm_clusters}, a list with
 \item \code{cluster}: integer cluster of each cell, named by cell; \code{0} marks
 outliers. Cluster numbers are arbitrary.
 \item \code{node}: the tree node each cell ended in.
-\item \code{tree}: one row per node with its parent, depth, number of cells, and
+\item \code{tree}: one row per node with its parent, depth, number of clustered
+cells, and
 for tested nodes the gain (nats), threshold, p-value, level and whether
 it was divided.
 \item \code{markers}: one row per gene and accepted division, with the gene's
@@ -75,8 +84,17 @@ chance that a cell of part 1 has more of the gene than a cell of part
 over its Poisson variance, within the parts) and \code{score}. Read it with
 \code{\link[=division_markers]{division_markers()}} and \code{\link[=gene_blocks]{gene_blocks()}}.
 \item \code{cluster_markers}: the same statistics for each cluster (part 1)
-against all other cells (part 2), when there is more than one cluster.
+against all other clustered cells (part 2), when there is more than one
+cluster.
 Read it with \code{\link[=cluster_markers]{cluster_markers()}}.
+\item \code{reference}: whether each cell was clustered (\code{TRUE}) or assigned to a
+cluster afterwards.
+\item \code{margin}: per cell, the log-likelihood (nats) of its cluster minus that
+of the best other cluster, as in \code{\link[=assign_cells]{assign_cells()}}. For a clustered cell
+it is negative when the counts of the cell alone would put it elsewhere.
+\code{NA} with one cluster and for outliers.
+\item \code{profiles}: what \code{\link[=assign_cells]{assign_cells()}} needs of the clusters: their shares of
+counts per gene, the dispersion of each gene and the cluster sizes.
 \item \code{genes}: the genes used.
 \item \code{settings}: the arguments.
 }
@@ -119,6 +137,25 @@ overdispersion. It treats genes as independent given library size, so a
 programme shared by many genes counts as structure, whether it marks a
 cell type, a cell state, or cell quality.
 }
+\section{Large datasets}{
+
+A test fits the flat SBM about 130 times, and every level of the tree
+visits every cell, so the time grows with the number of cells times the
+depth of the tree. There are two ways to handle many cells.
+\itemize{
+\item More workers (\code{cores}). Nothing else changes: every cell takes part in
+every test.
+\item A reference (\code{reference}). Only the reference cells are clustered, and
+every other cell is given the cluster under which its counts are most
+likely (\code{\link[=assign_cells]{assign_cells()}}). The time then depends on the size of the
+reference, plus one pass over the other cells. A cell type must have
+enough cells in the reference to be found (a type of 1\% of the cells
+has about 50 in a reference of 5,000); the cells of a type that is not
+found are assigned to the clusters of other types. Cells drawn at
+random know nothing of the structure, so the tests keep their level.
+}
+}
+
 \examples{
 set.seed(1)
 # two cell types, 40 genes, 10 of them three times higher in type 2

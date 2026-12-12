@@ -90,6 +90,16 @@ tests every division (invariant 4). Two ways to build what an SBM fits:
    descriptive statistics only (`.division_stats()`). A p-value for a gene
    must come from counts the division did not see (the held-out half of a
    count split) and be checked with a script in `tools/calibration/`.
+9. **Workers change the time, never the result.** Every task sent to workers
+   gets its own seed (`.run_tasks()`, on `rgraphtool::parallel_starts()`),
+   and how tasks are split must not depend on `cores`. A single task is run
+   in the calling process.
+10. **A reference is chosen blind.** Cells clustered as a reference
+   (`reference`) must be chosen without looking at the counts' structure
+   (at random, or by a rule set beforehand), or the tests lose their level.
+   Assignment (`R/assign.R`) tests nothing: a cell of a type without a
+   cluster is assigned to another, and documentation must say so. Check
+   changes with `tools/calibration/calib-reference.R`.
 
 ## 4. Plot conventions
 

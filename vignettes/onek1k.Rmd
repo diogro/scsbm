@@ -1,0 +1,435 @@
+---
+title: "Blood cells of one donor: OneK1K"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Blood cells of one donor: OneK1K}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 6.5,
+  fig.height = 4.5
+)
+options(width = 100)
+```
+
+This article clusters the blood cells of one donor of the OneK1K study
+(Yazar et al. 2022) and reads the result: the clusters against the published
+cell types, the tree of tests, the genes of each cluster, and two ways to
+handle more cells.
+
+To run this vignette, download the OneK1K dataset as an `.h5ad` file from
+its [CELLxGENE collection](https://cellxgene.cziscience.com/collections/dde06e0f-ab3b-46be-96a2-a8082383c4a1)
+and place it in the working directory as `onek1k.h5ad`.
+
+```{r setup}
+library(scsbm)
+```
+
+```{r helpers, include = FALSE}
+# Results of the chunks below, run once by tools/vignettes/onek1k-precompute.R.
+res <- readRDS("onek1k.rds")
+fit <- res$fit
+fit_ref <- res$fit_ref
+new <- res$new
+type <- res$type
+type2 <- res$type2
+fmt_time <- function(s) {
+  if (s < 1) "under a second" else if (s < 90) sprintf("%.0f s", s) else if (s < 5400) sprintf("%.0f min", s / 60) else sprintf("%.1f h", s / 3600)
+}
+n_clusters <- function(f) length(setdiff(unique(f$cluster), 0L))
+```
+
+## 1. The data
+
+OneK1K has 1.25 million peripheral blood cells of about 980 donors, with
+raw UMI counts and a cell type for every cell. The cell types come from the
+[CELLxGENE](https://cellxgene.cziscience.com/) release of the study. They
+were assigned by a reference-based classifier, so they are annotations and
+not ground truth.
+
+The file stores the counts as a sparse matrix with one row per cell. The
+code below reads the cell annotations and the gene names, and defines
+`read_cells()`, which reads the counts of chosen cells without loading the
+rest. It needs the Bioconductor package `rhdf5`.
+
+```{r read, eval = FALSE}
+library(rhdf5)
+library(Matrix)
+h5 <- "onek1k.h5ad"
+
+# a categorical column of the file
+category <- function(path) {
+  x <- h5read(h5, path)
+  as.character(x$categories)[x$codes + 1L]
+}
+donor <- category("obs/donor_id")
+cell_type <- category("obs/cell_type")
+barcode <- as.character(h5read(h5, "obs/barcode"))
+
+# gene symbols, and the Ensembl ID where a symbol repeats
+gene <- category("var/feature_name")
+repeated <- gene %in% gene[duplicated(gene)]
+gene[repeated] <- as.character(h5read(h5, "var/_index"))[repeated]
+
+# raw counts of the cells in `rows`, genes x cells
+indptr <- as.numeric(h5read(h5, "X/indptr", bit64conversion = "double"))
+read_cells <- function(rows) {
+  runs <- split(rows, cumsum(c(1L, diff(rows) != 1L)))   # runs of consecutive cells
+  parts <- lapply(runs, function(r) {
+    first <- indptr[r[1]] + 1
+    n <- indptr[r[length(r)] + 1] - indptr[r[1]]
+    x <- as.numeric(h5read(h5, "X/data", start = first, count = n))
+    i <- as.integer(h5read(h5, "X/indices", start = first, count = n)) + 1L
+    j <- rep.int(seq_along(r), diff(indptr[r[1]:(r[length(r)] + 1)]))
+    sparseMatrix(i = i, j = j, x = x, dims = c(length(gene), length(r)))
+  })
+  x <- do.call(cbind, parts)
+  dimnames(x) <- list(gene, barcode[rows])
+  x
+}
+```
+
+This article uses the two donors with the most cells. The first is
+clustered, and the second is kept for section 7.
+
+```{r donors, eval = FALSE}
+largest <- names(sort(table(donor), decreasing = TRUE))[1:2]
+cells <- which(donor == largest[1])
+counts <- read_cells(cells)
+dim(counts)
+```
+
+```{r dims, echo = FALSE}
+res$dims$donor1
+```
+
+The donor has `r format(res$dims$donor1[2], big.mark = ",")` cells.
+`r format(res$n_expressed[["donor1"]], big.mark = ",")` of the
+`r format(res$dims$donor1[1], big.mark = ",")` genes have at least one count
+in them, and the median cell has
+`r format(round(res$median_umi[["donor1"]]), big.mark = ",")` UMIs.
+
+The published names of the cell types are long, and some types have few
+cells. For the tables below the names are shortened, and types with fewer
+than 20 cells are put together as "other":
+
+```{r types, eval = FALSE}
+tidy_types <- function(x) {
+  short <- c(", alpha-beta" = "", "thymus-derived " = "", "-positive" = "+", "-negative" = "-",
+             "central memory" = "CM", "effector memory" = "EM", "natural killer cell" = "NK",
+             ", human" = "", " cell$" = "")
+  for (pattern in names(short)) x <- gsub(pattern, short[[pattern]], x)
+  n <- sort(table(x), decreasing = TRUE)
+  x[x %in% names(n)[n < 20]] <- "other"
+  factor(x, levels = c(names(n)[n >= 20], if (any(n < 20)) "other"))
+}
+type <- tidy_types(cell_type[cells])
+```
+
+`cluster_cells()` takes the raw counts. There is no normalisation, no
+selection of variable genes, no PCA and no neighbour graph.
+
+## 2. Clustering every cell
+
+```{r fit, eval = FALSE}
+set.seed(1)
+fit <- cluster_cells(counts, cores = 8)
+```
+
+```{r print-fit}
+fit
+```
+
+By default the `r length(fit$genes)` genes with the most counts are used.
+The fit took `r fmt_time(res$time[["full"]])` on `r res$cores` cores.
+`cores` changes the time and not the result.
+
+The cells are divided top down. Each division must describe the counts
+better than it describes negative binomial noise with the same library
+sizes, gene means and dispersions. `fit$tree` has one row per node, with
+the test of each node that was large enough to test. Its first three
+levels:
+
+```{r tree}
+tree <- fit$tree[fit$tree$tested, c("node", "parent", "depth", "n_cells", "gain", "threshold", "p", "divided")]
+tree$gain <- round(tree$gain)
+tree$threshold <- round(tree$threshold)
+tree$p <- signif(tree$p, 2)
+print(tree[tree$depth <= 2, ], row.names = FALSE)
+```
+
+`gain` is the description length saved by two cell blocks over one, in
+nats, and `threshold` is what the gain must exceed at the node's level.
+`r sum(fit$tree$divided, na.rm = TRUE)` of the `r sum(fit$tree$tested)`
+tests divided their node. Most of the divisions are deep in the tree:
+
+```{r tree-depth}
+table(depth = tree$depth, divided = tree$divided)
+```
+
+## 3. Clusters and annotated cell types
+
+The clusters are the leaves of the tree, and there are many more of them
+than annotated types. The tree can also be read higher up. `ancestor()`
+gives the node that each cluster descends from at a chosen depth:
+
+```{r ancestor}
+ancestor <- function(fit, depth) {
+  tree <- fit$tree
+  leaf <- which(tree$cluster > 0)
+  node <- tree$node[leaf]
+  repeat {
+    deep <- tree$depth[match(node, tree$node)] > depth
+    if (!any(deep)) break
+    node[deep] <- tree$parent[match(node[deep], tree$node)]
+  }
+  setNames(node, tree$cluster[leaf])
+}
+group <- ancestor(fit, 3)[as.character(fit$cluster)]
+table(type, group, useNA = "ifany")
+```
+
+Rows are annotated types, the largest first, and columns are nodes of the
+tree. The `NA` column holds the outlier cells. Three levels of division
+give `r length(unique(na.omit(group)))` groups that follow the main
+lineages: B cells in two groups, monocytes, plasmablasts, T cells in two
+groups (one mostly naive and central memory cells, one with the effector
+memory cells), and cytotoxic cells, where NK cells sit with half of the
+effector memory CD8 T cells.
+
+```{r ari}
+ari <- function(a, b) {
+  t <- table(a, b)
+  s <- sum(choose(t, 2))
+  sa <- sum(choose(rowSums(t), 2))
+  sb <- sum(choose(colSums(t), 2))
+  e <- sa * sb / choose(sum(t), 2)
+  (s - e) / ((sa + sb) / 2 - e)
+}
+by_depth <- sapply(1:max(fit$tree$depth), function(depth) {
+  group <- ancestor(fit, depth)[as.character(fit$cluster)]
+  c(depth = depth, groups = length(unique(na.omit(group))),
+    ari = round(ari(group[fit$cluster > 0], type[fit$cluster > 0]), 2))
+})
+t(by_depth)
+```
+
+The adjusted Rand index with the annotation is highest at depth
+`r by_depth["depth", which.max(by_depth["ari", ])]` and falls below it,
+because the deeper divisions cut inside the annotated types. The figure
+shows where every annotated type goes among the
+`r n_clusters(fit)` clusters.
+
+```{r versus-annotation-plot, fig.height = 4.8, fig.width = 7.5, echo = FALSE}
+tab <- table(type, cluster = fit$cluster)
+share <- unclass(tab / rowSums(tab))
+ord <- order(apply(share, 2, which.max), -apply(share, 2, max))
+share <- share[, ord, drop = FALSE]
+op <- par(mar = c(4, 12, 1, 1))
+image(seq_len(ncol(share)), seq_len(nrow(share)), t(share[nrow(share):1, , drop = FALSE]),
+      col = hcl.colors(20, "Greens", rev = TRUE), zlim = c(0, 1), axes = FALSE,
+      xlab = "cluster", ylab = "")
+axis(1, at = seq_len(ncol(share)), labels = colnames(share), tick = FALSE, cex.axis = 0.6, las = 2)
+axis(2, at = seq_len(nrow(share)), labels = rev(sprintf("%s (%d)", rownames(share), rowSums(tab))),
+     las = 1, tick = FALSE, cex.axis = 0.8)
+box()
+par(op)
+```
+
+Each row is an annotated type, with its number of cells, and the colour is
+the share of the type in each cluster (cluster 0 is the outliers). The
+small types with distinct expression (plasmablasts, the two kinds of
+monocyte) each keep to one or two clusters. The large types are spread
+over many: central memory CD4 T cells, NK cells and naive B cells are each
+cut into several clusters.
+`r sprintf("%.0f%%", 100 * sum(apply(table(fit$cluster[fit$cluster > 0], res$cell_type[fit$cluster > 0]), 1, max)) / sum(fit$cluster > 0))`
+of the cells are in a cluster where their own type is the most common one.
+
+A division inside a type means that its two parts differ by more than the
+matched noise does. It does not mean that they are cell types. The noise
+treats genes as independent given library size, so any programme shared by
+many genes passes the test, including continuous variation in cell state or
+cell quality. The genes of each cluster help to tell these apart.
+
+## 4. Genes of each cluster
+
+`cluster_markers()` compares each cluster with all other cells. Here are
+the five genes with the highest AUC in each cluster, next to the annotated
+type most common in it:
+
+```{r cluster-markers}
+cm <- cluster_markers(fit, n = 5)
+top <- tapply(cm$gene, cm$cluster, paste, collapse = ", ")
+main_type <- tapply(type, fit$cluster, function(x) names(which.max(table(x))))
+data.frame(cluster = names(top), cells = as.integer(table(fit$cluster)[names(top)]),
+           annotation = main_type[names(top)], genes = top, row.names = NULL)
+```
+
+```{r marker-kinds, include = FALSE}
+housekeeping <- tapply(grepl("^RP[SL]|^MALAT1$|^MT-", cm$gene), cm$cluster, sum)
+```
+
+The clusters of B cells, NK cells, monocytes and plasmablasts carry the
+genes expected of them (immunoglobulins and MHC class II, `NKG7` and
+granzymes, `LYZ` and `S100A8`, `JCHAIN` and `MZB1`). In
+`r sum(housekeeping >= 3)` of the `r length(housekeeping)` clusters, most
+of them among the CD4 T cells, at least three of the five genes are
+ribosomal protein genes, mitochondrial genes or `MALAT1`. Those clusters
+differ from the other cells in the balance of ribosomal and nuclear
+transcripts, which varies with cell state and with cell quality, and not in
+genes that name a cell type.
+
+The full table has the statistics behind the ranking:
+
+```{r cluster-markers-full}
+head(cm, 5)
+```
+
+`auc` is the chance that a cell of the cluster has a larger share of its
+counts in the gene than a cell outside it. `rate_in` and `rate_out` are
+counts per 10,000, and `detected_in` and `detected_out` the fractions of
+cells with a count.
+
+These tables have no p-values. The clusters were chosen on these counts, so
+their genes differ between clusters in pure noise as well, and a test on the
+same counts would call them significant.
+
+## 5. One division
+
+`division_markers()` gives the genes that differ between the two parts of
+a division. The first division, of all cells:
+
+```{r division-markers}
+dm <- division_markers(fit, n = 8, node = 1)
+aggregate(gene ~ child + n_cells, dm, paste, collapse = ", ")
+```
+
+The fit that divides the cells also groups the genes. `gene_blocks()` lists
+those blocks with their share of the counts in each part:
+
+```{r gene-blocks}
+gb <- gene_blocks(fit, n = 5, node = 1)
+gb$share_1 <- round(gb$share_1, 3); gb$share_2 <- round(gb$share_2, 3)
+gb$lfc <- round(gb$lfc, 2); gb$score <- round(gb$score)
+head(gb, 6)
+```
+
+A gene block is a set of genes whose share of the counts changes alike
+between the two parts. It is not a co-expression module of `gensbm`, which
+is a set of genes that vary together across donors.
+
+## 6. More cells: a reference
+
+Every test fits the model about 130 times, and every level of the tree
+visits every cell. For many cells, `reference` clusters a random subset and
+gives every other cell the cluster under which its counts are most likely:
+
+```{r fit-ref, eval = FALSE}
+set.seed(2)
+fit_ref <- cluster_cells(counts, reference = 1000, cores = 8)
+```
+
+```{r print-fit-ref}
+fit_ref
+```
+
+```{r ref-depth, include = FALSE}
+ref_by_depth <- sapply(1:max(fit$tree$depth), function(depth) {
+  g <- ancestor(fit, depth)[as.character(fit$cluster)]
+  ari(g[fit$cluster > 0], fit_ref$cluster[fit$cluster > 0])
+})
+```
+
+This took `r fmt_time(res$time[["reference"]])`, against
+`r fmt_time(res$time[["full"]])` for every cell. It found
+`r n_clusters(fit_ref)` clusters where the fit of every cell found
+`r n_clusters(fit)`. The adjusted Rand index between the two is
+`r sprintf("%.2f", ari(fit$cluster, fit_ref$cluster))`, and between the
+reference fit and the annotation
+`r sprintf("%.2f", ari(fit_ref$cluster, res$cell_type))`. With 1,000 cells
+the weaker divisions inside the types no longer pass the test. The clusters
+agree best with the full tree cut at depth `r which.max(ref_by_depth)`
+(adjusted Rand index `r sprintf("%.2f", max(ref_by_depth))`).
+
+```{r ref-table}
+table(type, cluster = fit_ref$cluster)
+```
+
+A type needs enough cells in the reference to be found. The cells of a type
+that was not found are assigned to the clusters of other types, and nothing
+tests whether a cell belongs to the cluster it is given. `fit$margin` is the
+log-likelihood of a cell's cluster over the next best one, which says how
+clearly the cell was placed and not whether the cluster suits it.
+
+## 7. Another donor
+
+`assign_cells()` carries the clusters of a fit to other cells. Here the
+cells of a second donor
+(`r format(res$dims$donor2[2], big.mark = ",")` cells) are assigned to the
+clusters of the first:
+
+```{r read-second, eval = FALSE}
+cells2 <- which(donor == largest[2])
+counts2 <- read_cells(cells2)
+type2 <- tidy_types(cell_type[cells2])
+```
+
+```{r assign, eval = FALSE}
+new <- assign_cells(fit, counts2, cores = 8)
+```
+
+```{r assign-table}
+group2 <- ancestor(fit, 3)[as.character(new$cluster)]
+table(type = type2, group = group2)
+```
+
+The table shows the second donor's cells by the group of their cluster at
+depth 3, as in section 3. The assignment took
+`r fmt_time(res$time[["assign"]])`. At that depth its adjusted Rand index
+with the second donor's annotation is
+`r sprintf("%.2f", ari(group2, res$cell_type2))`, against
+`r sprintf("%.2f", ari(group[fit$cluster > 0], res$cell_type[fit$cluster > 0]))`
+for the first donor's own cells. Differences between donors other than
+depth are not modelled, and a cell type that the first donor lacks has no
+cluster to go to.
+
+## 8. From clusters to gene networks
+
+The cluster of every cell is what `scsbm` hands on. With the cells of many
+donors clustered together, the labels go to
+`gensbm::aggregate_pseudobulk()`, which sums each donor's cells within each
+cluster for the analysis of gene co-expression across donors. A sketch, for
+counts and clusters of all the donors (not run in this article):
+
+```{r gensbm, eval = FALSE, purl = FALSE}
+cell_data <- data.frame(donor = donor, cluster = fit_all$cluster)
+pb <- gensbm::aggregate_pseudobulk(counts_all, sample_id = "donor", cell_type = "cluster",
+                                   col_data = cell_data, normalize = "deviance")
+```
+
+## How this was run
+
+```{r versions, echo = FALSE}
+cat(sprintf("Fits of %s: scsbm %s, rgraphtool %s, R %s, %d cores.\n", format(res$date),
+            res$versions[["scsbm"]], res$versions[["rgraphtool"]], res$versions[["R"]], res$cores))
+```
+
+The code shown above was run from top to bottom, in a directory holding
+`onek1k.h5ad`, by
+[`tools/vignettes/onek1k-precompute.R`](https://github.com/diogro/scsbm/blob/main/tools/vignettes/onek1k-precompute.R),
+and the tables and figures are its results.
+
+## References
+
+Yazar S, Alquicira-Hernandez J, Wing K, et al. (2022). Single-cell eQTL
+mapping identifies cell type-specific genetic control of autoimmune disease.
+Science 376, eabf3041.
+
+Grabski IN, Street K, Irizarry RA (2023). Significance analysis for
+clustering with single-cell RNA-sequencing data. Nature Methods 20,
+1196-1202.

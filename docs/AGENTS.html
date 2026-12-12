@@ -22,6 +22,10 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="reference/index.html">Reference</a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="articles/onek1k.html">Blood cells of one donor: OneK1K</a></li>
+  </ul></li>
 <li class="nav-item"><a class="nav-link" href="news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="search.json"></form></li>
@@ -66,28 +70,38 @@
 </ul></div>
 <div class="section level2">
 <h2 id="id_2-methods">2. Methods<a class="anchor" aria-label="anchor" href="#id_2-methods"></a></h2>
-<p>Two ways to build what the SBM fits. Both must stay available.</p>
+<p><code><a href="reference/cluster_cells.html">cluster_cells()</a></code> divides cells top down with the bipartite count model and tests every division (invariant 4). Two ways to build what an SBM fits:</p>
 <ul><li>
-<strong>Neighbour graph</strong> (<code>method = "knn"</code>). Cells are nodes. The graph is a k-nearest-neighbour graph on a reduced-dimension matrix (PCs or an integrated embedding). Fast, and the option for large datasets. Its blocks depend on the embedding, <code>k</code> and the number of PCs, which the model cannot see: report them with every fit.</li>
+<strong>Neighbour graph.</strong> Not offered: it failed calibration (it finds as many blocks in matched noise as in the data, see <code>tools/calibration/README.md</code>). Kept in <code>tools/calibration/lib-knn.R</code> as a comparison. Cells are nodes. The graph is a k-nearest-neighbour graph on a reduced-dimension matrix (PCs or an integrated embedding). Fast, and the option for large datasets. Its blocks depend on the embedding, <code>k</code> and the number of PCs, which the model cannot see: report them with every fit.</li>
 <li>
-<strong>Bipartite counts</strong> (<code>method = "bipartite"</code>). Cells and genes are nodes. Each nonzero count is one cell-gene edge with the count as its multiplicity, so a degree-corrected SBM is a Poisson model of the counts. Cell degree is library size and gene degree is mean expression. Gene blocks are genes whose means vary alike across cell groups. They are not <code>gensbm</code> co-expression modules, and documentation must not call them “modules” without saying so.</li>
+<strong>Bipartite counts.</strong> Cells and genes are nodes. Each nonzero count is one cell-gene edge with the count as its multiplicity, so a degree-corrected SBM is a Poisson model of the counts. Cell degree is library size and gene degree is mean expression. Gene blocks are genes whose means vary alike across cell groups. They are not <code>gensbm</code> co-expression modules, and documentation must not call them “modules” without saying so.</li>
 </ul></div>
 <div class="section level2">
 <h2 id="id_3-statistical-invariants">3. Statistical invariants<a class="anchor" aria-label="anchor" href="#id_3-statistical-invariants"></a></h2>
 <ol style="list-style-type: decimal"><li>
-<strong>Counts stay sparse.</strong> Never densify a cells x genes matrix. Read counts as <code>Matrix::dgCMatrix</code> and build graphs from its nonzero entries.</li>
+<strong>Counts stay sparse.</strong> Never densify a cells x genes matrix. Read counts as <code>Matrix::dgCMatrix</code> and build graphs from its nonzero entries. Noise is simulated in blocks of cells (<code>.simulate_null()</code>), and moment sums are expanded so that only nonzero counts are visited (<code>.null_params()</code>).</li>
 <li>
 <strong>Multiplicities, not parallel edges.</strong> A count of <code>n</code> is one edge with multiplicity <code>n</code>, never <code>n</code> parallel edges. Expanding counts would multiply the edge list by the mean nonzero count.</li>
 <li>
 <strong>Counts must be counts.</strong> The bipartite model needs non-negative integers. Stop on normalised or log-transformed input. Never round.</li>
 <li>
-<strong>Noise gives one block.</strong> Before relying on any method or graph construction, check in <code>tools/calibration/</code> that it finds a single cell block on noise: a neighbour graph with edges shuffled and degrees kept, or a count matrix with each gene permuted across cells.</li>
+<strong>Noise gives one block.</strong> A description-length gain is not evidence of cell types: the plain nested SBM, on counts or on a neighbour graph, divides overdispersed noise. Every division must beat noise matched to the cells in count space (their library sizes, gene means and NB dispersions), with the search replayed on the noise, or hold on an independent half of the counts. A shuffled neighbour graph is not a valid control: it gives one block for noise and data alike. Check any change to the statistic, the search, the null or the decision rule with <code>tools/calibration/calib-matched-null.R</code> (Poisson to NB size 3, and planted types) and <code>calib-onek1k.R</code>.
+<ul><li>Data and noise must get the same search (starts and warm starts): a division found in the data and missed in the noise is a false positive.</li>
+<li>Estimate each gene’s dispersion against library sizes without that gene.</li>
+<li>Never accept a division whose gain is not positive.</li>
+</ul></li>
 <li>
-<strong>Consensus over runs.</strong> Report the partition mode over several starts with per-cell marginals, never a single run.</li>
+<strong>Search stability.</strong> Fits that enter a test take the best of several random starts and the warm starts. Consensus partitions with per-cell marginals are not implemented yet.</li>
 <li>
 <strong>Cell alignment.</strong> Every per-cell table (metadata, embeddings, labels) is aligned to the cell names of the counts. Never overwrite names to make them match.</li>
 <li>
 <strong>Label IDs are arbitrary.</strong> SBM block IDs permute between runs and platforms. Tests and vignettes compare partitions with ARI or overlap, never by ID.</li>
+<li>
+<strong>Never test genes on the counts that chose the clusters.</strong> A division is picked for separating the cells, so its genes differ between the parts even in noise. The marker functions (<code>R/markers.R</code>) report descriptive statistics only (<code>.division_stats()</code>). A p-value for a gene must come from counts the division did not see (the held-out half of a count split) and be checked with a script in <code>tools/calibration/</code>.</li>
+<li>
+<strong>Workers change the time, never the result.</strong> Every task sent to workers gets its own seed (<code>.run_tasks()</code>, on <code><a href="https://diogro.github.io/rgraphtool/reference/parallel_starts.html" class="external-link">rgraphtool::parallel_starts()</a></code>), and how tasks are split must not depend on <code>cores</code>. A single task is run in the calling process.</li>
+<li>
+<strong>A reference is chosen blind.</strong> Cells clustered as a reference (<code>reference</code>) must be chosen without looking at the counts’ structure (at random, or by a rule set beforehand), or the tests lose their level. Assignment (<code>R/assign.R</code>) tests nothing: a cell of a type without a cluster is assigned to another, and documentation must say so. Check changes with <code>tools/calibration/calib-reference.R</code>.</li>
 </ol></div>
 <div class="section level2">
 <h2 id="id_4-plot-conventions">4. Plot conventions<a class="anchor" aria-label="anchor" href="#id_4-plot-conventions"></a></h2>

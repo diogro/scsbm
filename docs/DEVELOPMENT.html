@@ -22,6 +22,10 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="reference/index.html">Reference</a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="articles/onek1k.html">Blood cells of one donor: OneK1K</a></li>
+  </ul></li>
 <li class="nav-item"><a class="nav-link" href="news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="search.json"></form></li>
@@ -59,6 +63,12 @@
 <span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="ex">Rscript</span> <span class="at">-e</span> <span class="st">'testthat::test_local(stop_on_failure = TRUE)'</span></span></code></pre></div>
 <p>Test conventions follow <code>gensbm</code>: assert numbers against reference computations, add a regression test for every bug fix, and seed every stochastic test.</p>
 </div>
+<div class="section level2">
+<h2 id="vignettes">Vignettes<a class="anchor" aria-label="anchor" href="#vignettes"></a></h2>
+<p><code>vignettes/onek1k.Rmd</code> runs no fit when it is built. Its chunks that read the data or fit are marked <code>eval = FALSE</code>, and a hidden chunk loads <code>vignettes/onek1k.rds</code>. That file is written by <code>tools/vignettes/onek1k-precompute.R</code>, which runs every chunk a reader sees, in order and as written, on the downloaded dataset (see the header of the script). So:</p>
+<ul><li>Code shown in the vignette must run from top to bottom on its own. A shown chunk that should not be run by the script takes <code>purl = FALSE</code>.</li>
+<li>Run the script again, with the installed <code>scsbm</code>, when the shown code or the fits change, and reread the prose of the vignette against the new numbers. <code>--smoke</code> checks in minutes that every chunk runs.</li>
+</ul></div>
 <div class="section level2">
 <h2 id="r-cmd-check">R CMD check<a class="anchor" aria-label="anchor" href="#r-cmd-check"></a></h2>
 <div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="bu">cd</span> <span class="st">"</span><span class="va">$(</span><span class="fu">mktemp</span> <span class="at">-d</span><span class="va">)</span><span class="st">"</span> <span class="kw">&amp;&amp;</span> <span class="ex">R</span> CMD build <span class="op">&lt;</span>path-to-scsbm<span class="op">&gt;</span> <span class="kw">&amp;&amp;</span> <span class="ex">R</span> CMD check <span class="at">--no-manual</span> scsbm_<span class="pp">*</span>.tar.gz</span></code></pre></div>
